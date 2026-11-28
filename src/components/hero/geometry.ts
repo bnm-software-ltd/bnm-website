@@ -293,8 +293,11 @@ const dealt: [PieceShape, PieceFinish][] = [
   ['wedge', 'matteDark'],
 ]
 
-/** The most pieces the scene will ever hold. */
+/** The most pieces the scene uses when left to decide for itself. */
 export const PIECES_MAX = dealt.length
+
+/** The most it can be asked for. Past the dealt set, the same deal goes round again. */
+export const PIECES_LIMIT = 64
 
 /**
  * Every piece, in order. Each starts scattered well out of frame, at an
@@ -306,7 +309,8 @@ export const pieceSpecs: PieceSpec[] = (() => {
   const turn = Math.PI * 2
   const golden = turn * 0.381966
 
-  return dealt.map(([shape, finish], index) => {
+  return Array.from({ length: PIECES_LIMIT }, (_, index) => {
+    const [shape, finish] = dealt[index % dealt.length]!
     const angle = index * golden + random() * 0.4
     const distance = 16 + random() * 7
 

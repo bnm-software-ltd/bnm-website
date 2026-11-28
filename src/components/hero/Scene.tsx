@@ -35,6 +35,7 @@ import {
   type Group,
   type PerspectiveCamera,
   type PointLight,
+  type SpotLight,
   type Sprite,
 } from 'three'
 
@@ -46,11 +47,13 @@ import {
   markHulls,
   pieces,
   pieceSpecs,
+  PIECES_LIMIT,
   PIECES_MAX,
   seeded,
   type PieceBounds,
   type PieceFinish,
 } from './geometry'
+import { defaults, moods, settings, useSettings } from './settings'
 
 export type Pointer = {
   /** Position across the hero, -1 to 1, y upwards. */
@@ -75,7 +78,6 @@ const FOV = 32
 const FRAME_HEIGHT = 8.6
 const FRAME_WIDTH = 7.4
 
-const PULL = 15
 const PUSH = 8
 /** How far past the edge of the screen a released piece may drift, as a multiple of the frame. */
 const LEASH = 1.9
@@ -86,37 +88,22 @@ const FLATTEN = 5
 /** The pointer pushes two ways: a solid ball under it, and a field round it that shoves from a distance. */
 const POINTER_RADIUS = 1.1
 const POINTER_REACH = 3.8
-const POINTER_FORCE = 26
 /** Extra shove for each unit per second the pointer is moving, so a fast sweep throws things. */
 const POINTER_SWEEP = 3.4
 const POINTER_SWEEP_LIMIT = 26
 
 const BURST_REACH = 8.5
-const BURST_FORCE = 15
 
 /** How hard a click knocks the mark round, and the spring that brings it back. */
 const KNOCK = 1.5
 const KNOCK_SPRING = 38
 const KNOCK_DRAG = 5
 
-const ORB_LIGHT = 30
 const ORB_REACH = 8
 /** How hard an orb is drawn towards the spot it is wandering to. */
 const ORB_SPRING = 5
 /** Kept clear of surfaces by this much, so its glow is never cut off by one. */
 const ORB_MARGIN = 0.14
-
-/**
- * The colour in the scene comes from its lights, never from the objects.
- * Each pair is two lights that sit well together. A click moves on to the
- * next pair.
- */
-const moods: [string, string][] = [
-  ['#ff6a2b', '#ff2e7e'],
-  ['#2ee6ff', '#6f5bff'],
-  ['#c8ff3d', '#19e0a6'],
-  ['#ffd23d', '#ff4d4d'],
-]
 
 /** The width and height of what the camera sees at the mark's depth. */
 function frame(aspect: number) {
@@ -148,11 +135,13 @@ function pieceSize(aspect: number) {
 /**
  * Enough pieces to fill that oval out to the edges of the screen. Narrow
  * screens are mostly phones, so they stop a little short of the full set.
+ * Smaller pieces need more of them to cover the same ground.
  */
-function pieceCount(aspect: number) {
+function pieceCount(aspect: number, sizing: number) {
   const { x, y } = spread(aspect)
-  const size = pieceSize(aspect)
-  const most = size < 1 ? 36 : PIECES_MAX
+  const fit = pieceSize(aspect)
+  const size = fit * sizing
+  const most = sizing < 1 ? PIECES_LIMIT : fit < 1 ? 36 : PIECES_MAX
   return MathUtils.clamp(Math.round((Math.PI * x * y * 0.42) / (size * size)), 16, most)
 }
 
@@ -257,15 +246,18 @@ function Framing({ pointer }: { pointer: RefObject<Pointer> }) {
     const aspect = size.width / size.height
     if (aspect !== fitted.current) {
       fitted.current = aspect
-      const distance = frame(aspect).height / 2 / Math.tan(MathUtils.degToRad(FOV / 2))
-      camera.position.z = distance
+      camera.position.z = frame(aspect).height / 2 / Math.tan(MathUtils.degToRad(FOV / 2))
+    }
 
-      // The haze starts just in front of the pile and thickens behind it.
-      const haze = scene.fog as Fog | null
-      if (haze) {
-        haze.near = distance - 1.5
-        haze.far = distance + 6.5
-      }
+    const tune = settings.get()
+    scene.environmentIntensity = tune.reflections
+
+    // The haze starts just in front of the pile and thickens behind it.
+    // Switched off, it is pushed out past anything in the scene.
+    const haze = scene.fog as Fog | null
+    if (haze) {
+      haze.near = tune.haze ? camera.position.z - 1.5 : 1e5
+      haze.far = tune.haze ? camera.position.z + 6.5 : 1e6
     }
 
     const { current } = pointer
@@ -426,13 +418,19 @@ function shove(distance: number) {
   if (distance >= POINTER_REACH || field.presence < 0.01) return 0
   const closeness = 1 - distance / POINTER_REACH
   const sweep = Math.min(field.speed, POINTER_SWEEP_LIMIT) * POINTER_SWEEP
-  return closeness * closeness * (POINTER_FORCE + sweep) * field.presence
+  return closeness * closeness * (settings.get().pointerForce + sweep) * field.presence
 }
 
 function Lighting({ pointer }: { pointer: RefObject<Pointer> }) {
   const torch = useRef<PointLight>(null)
+  const key = useRef<SpotLight>(null)
+  const fill = useRef<DirectionalLight>(null)
 
   useFrame(({ camera }, delta) => {
+    const tune = settings.get()
+    if (key.current) key.current.intensity = tune.keyLight
+    if (fill.current) fill.current.intensity = tune.fill
+
     const light = torch.current
     if (!light) return
 
@@ -451,10 +449,11 @@ function Lighting({ pointer }: { pointer: RefObject<Pointer> }) {
     <>
       {/* A narrow key light on the mark alone. Everything round it is left in the dark. */}
       <spotLight
+        ref={key}
         position={[-6, 8, 11]}
         angle={0.2}
         penumbra={1}
-        intensity={620}
+        intensity={defaults.keyLight}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0003}
@@ -462,14 +461,17 @@ function Lighting({ pointer }: { pointer: RefObject<Pointer> }) {
         shadow-radius={3}
       />
       {/* Just enough from the front to give the dark shapes a face. */}
-      <directionalLight position={[-5, 6, 9]} intensity={0.14} />
+      <directionalLight ref={fill} position={[-5, 6, 9]} intensity={defaults.fill} />
       {/* A small light carried by the pointer, so what you touch lights up. */}
       <pointLight ref={torch} position={[0, 0, 3]} intensity={0} distance={11} decay={1.5} />
     </>
   )
 }
 
-const moodColours = moods.map(([first, second]) => [new Color(first), new Color(second)] as const)
+const moodColours = moods.map(
+  ({ colours }) => [new Color(colours[0]), new Color(colours[1])] as const,
+)
+const customColours = [new Color(), new Color()] as const
 
 /**
  * The colours in play right now, eased from one pair to the next, and a
@@ -491,26 +493,41 @@ function Mood({ pointer }: { pointer: RefObject<Pointer> }) {
   const handled = useRef(0)
 
   useFrame((_, delta) => {
+    const tune = settings.get()
     const { presses } = pointer.current
     if (presses !== handled.current) {
       handled.current = presses
       mood.flare = 1
     }
 
-    const target = moodColours[presses % moodColours.length]!
+    // A custom pair stays put. Otherwise each click moves one pair on from the chosen start.
+    let target = customColours
+    if (tune.mood >= 0) {
+      target = moodColours[(Math.round(tune.mood) + presses) % moodColours.length]!
+    } else {
+      customColours[0].set(tune.colourA)
+      customColours[1].set(tune.colourB)
+    }
+
     const ease = 1 - Math.exp(-delta * 4)
     mood.colours[0].lerp(target[0], ease)
     mood.colours[1].lerp(target[1], ease)
     mood.flare *= Math.exp(-delta * 2.4)
 
-    left.current?.color.copy(mood.colours[0])
-    right.current?.color.copy(mood.colours[1])
+    if (left.current) {
+      left.current.color.copy(mood.colours[0])
+      left.current.intensity = tune.wash
+    }
+    if (right.current) {
+      right.current.color.copy(mood.colours[1])
+      right.current.intensity = tune.wash
+    }
   })
 
   return (
     <>
-      <directionalLight ref={left} position={[-9, 3, -4]} intensity={0.5} />
-      <directionalLight ref={right} position={[9, -3, -4]} intensity={0.5} />
+      <directionalLight ref={left} position={[-9, 3, -4]} intensity={defaults.wash} />
+      <directionalLight ref={right} position={[9, -3, -4]} intensity={defaults.wash} />
     </>
   )
 }
@@ -610,8 +627,10 @@ const burstCentre = new Vector3()
  */
 function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: RefObject<number> }) {
   const aspect = useThree((state) => state.size.width / state.size.height)
-  const count = pieceCount(aspect)
-  const size = pieceSize(aspect)
+  const tune = useSettings()
+  const count =
+    tune.count > 0 ? Math.min(Math.round(tune.count), PIECES_LIMIT) : pieceCount(aspect, tune.size)
+  const size = pieceSize(aspect) * tune.size
   const specs = useMemo(() => pieceSpecs.slice(0, count), [count])
 
   const bodies = useRef<(RapierRigidBody | null)[]>([])
@@ -622,8 +641,9 @@ function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: Re
     const step = Math.min(delta, 1 / 30)
     clock.current += step
 
+    const { pull: gather, clickForce } = settings.get()
     const breath = 1 + Math.sin(clock.current * 0.55) * 0.12
-    const pull = MathUtils.lerp(PULL * breath, -PUSH, release.current)
+    const pull = MathUtils.lerp(gather * breath, -PUSH, release.current)
 
     // The pull follows the shape of the screen, so the pieces spread out
     // to fill it instead of bunching into a ball round the mark.
@@ -647,7 +667,7 @@ function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: Re
         const dy = y - burstCentre.y
         const away = Math.hypot(dx, dy) || 1
         if (away < BURST_REACH) {
-          const kick = (1 - away / BURST_REACH) * BURST_FORCE * mass
+          const kick = (1 - away / BURST_REACH) * clickForce * mass
           impulse.set((dx / away) * kick, (dy / away) * kick, (z >= 0 ? 1 : -1) * kick * 0.2)
           body.applyImpulse(impulse, true)
           // And sent tumbling, end over end, away from the click.
@@ -687,13 +707,15 @@ function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: Re
   })
 
   return specs.map((spec, index) => {
-    const { geometry, bounds } = pieces[spec.shape]
+    const shape = tune.shape === 'mixed' ? spec.shape : tune.shape
+    const finish = tune.finish === 'mixed' ? spec.finish : tune.finish
+    const { geometry, bounds } = pieces[shape]
     const scale = spec.scale * size
 
     return (
       <RigidBody
-        // A new size means new collision shapes, so the piece is rebuilt.
-        key={`${index}-${size}`}
+        // A new shape or size means new collision shapes, so the piece is rebuilt.
+        key={`${index}-${shape}-${scale.toFixed(3)}`}
         ref={(body) => {
           bodies.current[index] = body
         }}
@@ -708,11 +730,11 @@ function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: Re
       >
         <mesh
           geometry={geometry}
-          material={finishes[spec.finish]}
+          material={finishes[finish]}
           scale={scale}
           castShadow
           // A mirror shows no shadow, only a ragged edge where one would fall.
-          receiveShadow={spec.finish === 'matteLight' || spec.finish === 'matteDark'}
+          receiveShadow={finish === 'matteLight' || finish === 'matteDark'}
         />
         <Bounds bounds={bounds} scale={scale} />
       </RigidBody>
@@ -846,7 +868,7 @@ const glowing = {
  * hanging in the air does, so an orb tucked behind a piece still shows.
  */
 const orbLooks = orbSpecs.map((spec) => {
-  const colour = moods[0]![spec.colour]
+  const colour = moods[0].colours[spec.colour]
   return {
     core: new MeshBasicMaterial({ color: colour, toneMapped: false, fog: false }),
     glow: new SpriteMaterial({ ...glowing, color: colour }),
@@ -866,8 +888,9 @@ const white = new Color('#ffffff')
  */
 function Orbs({ pointer }: { pointer: RefObject<Pointer> }) {
   const aspect = useThree((state) => state.size.width / state.size.height)
-  // Every light costs a little on every pixel, so phones get three.
-  const count = pieceSize(aspect) < 1 ? 3 : orbSpecs.length
+  // Every light costs a little on every pixel, so phones get three at most.
+  const wanted = Math.round(useSettings().orbs)
+  const count = MathUtils.clamp(wanted, 0, pieceSize(aspect) < 1 ? 3 : orbSpecs.length)
 
   const bodies = useRef<(RapierRigidBody | null)[]>([])
   const lights = useRef<(PointLight | null)[]>([])
@@ -885,6 +908,7 @@ function Orbs({ pointer }: { pointer: RefObject<Pointer> }) {
 
     const burst = pointer.current.presses !== handled.current
     if (burst) handled.current = pointer.current.presses
+    const { orbLight, clickForce } = settings.get()
 
     for (let index = 0; index < count; index += 1) {
       const spec = orbSpecs[index]!
@@ -906,7 +930,7 @@ function Orbs({ pointer }: { pointer: RefObject<Pointer> }) {
       const apart = Math.hypot(px, py) || 1
 
       if (burst && apart < BURST_REACH) {
-        const kick = (1 - apart / BURST_REACH) * BURST_FORCE * 0.6 * mass
+        const kick = (1 - apart / BURST_REACH) * clickForce * 0.6 * mass
         impulse.set((px / apart) * kick, (py / apart) * kick, 0)
         body.applyImpulse(impulse, true)
       }
@@ -932,7 +956,7 @@ function Orbs({ pointer }: { pointer: RefObject<Pointer> }) {
       const light = lights.current[index]
       if (light) {
         light.color.copy(colour)
-        light.intensity = ORB_LIGHT * spec.power * flicker * flare
+        light.intensity = orbLight * spec.power * flicker * flare
       }
       glows.current[index]?.scale.setScalar(spec.size * 12 * flicker * (1 + mood.flare * 0.5))
       hazes.current[index]?.scale.setScalar((4.5 + spec.power * 2) * (1 + mood.flare * 0.4))
@@ -977,8 +1001,8 @@ function Orbs({ pointer }: { pointer: RefObject<Pointer> }) {
           ref={(light) => {
             lights.current[index] = light
           }}
-          color={moods[0]![spec.colour]}
-          intensity={ORB_LIGHT * spec.power}
+          color={moods[0].colours[spec.colour]}
+          intensity={defaults.orbLight * spec.power}
           distance={ORB_REACH}
           decay={2}
         />
@@ -1011,7 +1035,7 @@ const motes: Mote[] = (() => {
 })()
 
 const moteLooks = motes.map(
-  (mote) => new SpriteMaterial({ ...glowing, color: moods[0]![mote.colour] }),
+  (mote) => new SpriteMaterial({ ...glowing, color: moods[0].colours[mote.colour] }),
 )
 const moteState = motes.map(() => ({ x: 0, y: 0, vx: 0, vy: 0 }))
 
@@ -1037,6 +1061,7 @@ function Backdrop({ pointer }: { pointer: RefObject<Pointer> }) {
     const view = frame(size.width / size.height)
     const burst = pointer.current.presses !== handled.current
     if (burst) handled.current = pointer.current.presses
+    const brightness = settings.get().backdrop
 
     for (let index = 0; index < count; index += 1) {
       const mote = motes[index]!
@@ -1076,7 +1101,8 @@ function Backdrop({ pointer }: { pointer: RefObject<Pointer> }) {
       sprite.scale.setScalar(mote.size * (1 + mood.flare * 0.3))
       look.color.copy(mood.colours[mote.colour])
       // Fainter with distance, the way lights are through haze.
-      look.opacity = Math.min(1, (0.25 + nearness * 0.9) * twinkle * (1 + mood.flare * 0.5))
+      const strength = (0.25 + nearness * 0.9) * twinkle * (1 + mood.flare * 0.5)
+      look.opacity = MathUtils.clamp(strength * brightness, 0, 1)
     }
   })
 

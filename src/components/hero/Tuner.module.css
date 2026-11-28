@@ -1,0 +1,109 @@
+.tuner {
+  position: absolute;
+  top: calc(var(--gutter) + 3.25rem);
+  right: var(--gutter);
+  z-index: 4;
+  display: grid;
+  justify-items: end;
+  gap: 0.5rem;
+  width: 19rem;
+  max-width: calc(100% - var(--gutter) * 2);
+  max-height: calc(100% - var(--gutter) * 2 - 6.5rem);
+  color: var(--fore);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+.tuner button {
+  padding: 0.4em 0.8em 0.45em;
+  border: 1px solid var(--dim);
+  background: var(--ground);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tuner button:hover {
+  border-color: var(--fore);
+}
+
+.body {
+  display: grid;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 0;
+  padding: 0.875rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--dim);
+  background: var(--ground);
+}
+
+.body fieldset {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.body legend {
+  margin-bottom: 0.4rem;
+  padding: 0;
+  color: var(--dim);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 6.25rem 1fr 2.5rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.row select {
+  grid-column: 2 / -1;
+  min-width: 0;
+  padding: 0.2em 0.3em;
+  border: 1px solid var(--dim);
+  background: var(--ground);
+  color: inherit;
+  font: inherit;
+}
+
+.row input[type='range'] {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--fore);
+}
+
+.row input[type='checkbox'] {
+  justify-self: start;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--fore);
+}
+
+.row output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.swatches {
+  display: flex;
+  grid-column: 2 / -1;
+  gap: 0.5rem;
+}
+
+.swatches input {
+  width: 2.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--dim);
+  background: none;
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+}

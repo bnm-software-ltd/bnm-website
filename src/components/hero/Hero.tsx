@@ -8,6 +8,7 @@ import { site } from '@/lib/site'
 
 import styles from './Hero.module.css'
 import type { Pointer } from './Scene'
+import { Tuner } from './Tuner'
 
 // The 3D scene is a large download, so it arrives after the page has painted.
 const Scene = dynamic(() => import('./Scene'), { ssr: false })
@@ -52,6 +53,24 @@ function useCanRender() {
   )
 }
 
+/**
+ * Whether to show the settings panel: while developing, or when the
+ * address ends in ?tune.
+ */
+function useTuning() {
+  return useSyncExternalStore(
+    () => () => {},
+    () =>
+      process.env.NODE_ENV === 'development' ||
+      new URLSearchParams(window.location.search).has('tune'),
+    () => false,
+  )
+}
+
+/** True for anything inside the settings panel, which the scene should not react to. */
+const onPanel = (event: Event) =>
+  event.target instanceof Element && event.target.closest('[data-tuner]') !== null
+
 export function Hero() {
   const section = useRef<HTMLElement>(null)
   const pointer = useRef<Pointer>({ x: 0, y: 0, active: false, presses: 0 })
@@ -62,6 +81,7 @@ export function Hero() {
 
   const still = useMediaQuery(reducedMotion)
   const live = useCanRender() && !still
+  const tuning = useTuning()
 
   const onReady = useCallback(() => setReady(true), [])
 
@@ -70,12 +90,17 @@ export function Hero() {
     if (!element || !live) return
 
     const track = (event: PointerEvent) => {
+      if (onPanel(event)) {
+        pointer.current.active = false
+        return
+      }
       const bounds = element.getBoundingClientRect()
       pointer.current.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1
       pointer.current.y = -(((event.clientY - bounds.top) / bounds.height) * 2 - 1)
       pointer.current.active = true
     }
     const press = (event: PointerEvent) => {
+      if (onPanel(event)) return
       track(event)
       const inside = Math.abs(pointer.current.x) <= 1 && Math.abs(pointer.current.y) <= 1
       if (inside) pointer.current.presses += 1
@@ -129,6 +154,8 @@ export function Hero() {
         <h1 className={styles.tagline}>{site.tagline}</h1>
         <p className={styles.cue}>Scroll</p>
       </div>
+
+      {live && tuning ? <Tuner /> : null}
     </section>
   )
 }
