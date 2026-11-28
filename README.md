@@ -3,7 +3,9 @@
 Source for the studio's website. It is a Next.js site built to static HTML and served from
 Cloudflare, so there is no server to run.
 
-At the moment it serves a holding page while the full site is built.
+The home page opens on the logo in 3D, with loose pieces drawn in around it that react to the
+pointer. Below that is a short statement with a line that draws itself as you scroll, then the
+featured work. The copy and the projects are stand-ins for now.
 
 ## Run it
 
@@ -42,6 +44,20 @@ To rename:
 
 In copy, use the `<Brand />` component instead of typing the name.
 
+## Changing the logo, copy and projects
+
+The logo is stored as a list of points in `src/lib/mark.ts`. The flat mark, the favicon, the share
+image and the 3D model are all drawn from it, so a new logo means editing that one file.
+
+The home page's words and its list of projects are in `src/content/home.ts`.
+
+## The 3D scene
+
+The scene in `src/components/hero/` uses three.js with a physics engine, which together are a
+large download. They load after the page has painted, and the flat logo stands in until they
+arrive. Anyone who has asked their system for reduced motion, or whose browser has no WebGL, keeps
+the flat logo.
+
 ## Deploying
 
 The site deploys to Cloudflare Workers as static files. `wrangler.jsonc` points Cloudflare at
@@ -57,8 +73,9 @@ To deploy by hand: `pnpm build && pnpm deploy`.
 ```
 site.config.ts        business name, domain, contact and company details
 src/app/              pages, and routes that generate the icon and share image
-src/components/       shared components
-src/lib/              config access, palette and image helpers
+src/components/       the header, footer and the sections of the home page
+src/content/          copy and projects for the home page
+src/lib/              config access, the logo's geometry, palette and image helpers
 src/styles/           design tokens and base styles
 src/fonts/            the typeface, with its licence
 scripts/              the brand check and a screenshot helper
@@ -69,5 +86,5 @@ The conventions for working here are in `CONTRIBUTING.md`.
 ## Licence
 
 The code is public to read. It is not open source: the design, copy and images remain the
-property of the company. The Archivo typeface in `src/fonts/` is used under the SIL Open Font
+property of the company. The Saira typeface in `src/fonts/` is used under the SIL Open Font
 License, included alongside it.

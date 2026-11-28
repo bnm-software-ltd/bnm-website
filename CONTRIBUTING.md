@@ -24,13 +24,19 @@ export `dynamic = 'force-static'`. A generated file needs its extension in the r
 describe a role, never the brand. Sizes are fluid, using `clamp()`. No CSS-in-JS and no utility
 framework.
 
-**Motion.** Sparing, and always with a `prefers-reduced-motion` version. Anything that responds to
-hover also responds to keyboard focus and touch. No content is hidden behind an interaction.
+**Motion.** Driven by the visitor: the pointer and the scroll. Everything has a
+`prefers-reduced-motion` version that shows the finished state. Anything that responds to hover
+also works without it, and no content is hidden behind an interaction.
 
-**Design.** The direction is editorial: large type, a lot of space, a restrained palette. No
-gradient heroes, glows, glass panels, grids of icon cards, uniform rounded cards with soft
-shadows, labels in capitals above headings, or arrows on links.
+**3D.** The scene lives in `src/components/hero/` and is loaded with a dynamic import, so three.js
+and the physics engine stay out of the first download. Keep it that way. The page has to read
+properly with the flat logo alone.
 
-**Copy.** First person singular, plain and specific.
+**Design.** Dark and cinematic. Two colours only, the charcoal and off-white of the logo. Shapes
+come from the logo: its lean, its cut corners, its counter. No gradients, glows, glass panels,
+grids of icon cards, uniform rounded cards with soft shadows, labels in capitals above headings,
+or arrows on links.
+
+**Copy.** The company speaks as "we". Plain and specific.
 
 **Commits.** Short, imperative messages.
