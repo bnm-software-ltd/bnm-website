@@ -1,4 +1,15 @@
-import { ExtrudeGeometry, Path, Shape } from 'three'
+import {
+  CapsuleGeometry,
+  Euler,
+  ExtrudeGeometry,
+  Path,
+  Shape,
+  SphereGeometry,
+  TorusGeometry,
+  Vector3,
+  type BufferGeometry,
+} from 'three'
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 import {
   markBowl,
@@ -14,16 +25,31 @@ import {
 } from '@/lib/mark'
 
 /**
- * Everything in the scene is cut from the logo: the mark itself, and the
- * loose pieces, which are the shapes you would have left over after
- * cutting it out of a sheet.
+ * The shapes in the scene: the mark itself and the loose pieces round it.
+ * Half the pieces are cut from the logo, the shapes you would have left
+ * over after cutting it out of a sheet. The other half are round, because
+ * a curved surface mirrors the whole room where a flat one shows a single
+ * tone.
  */
 
-/** Height of the mark in scene units. Everything else is sized against it. */
-export const MARK_HEIGHT = 3.2
-export const MARK_DEPTH = 0.8
+/** Height of the mark in scene units. */
+export const MARK_HEIGHT = 2.75
+export const MARK_DEPTH = 1
+
+/**
+ * How the mark hangs at rest, in radians. Its face is turned a little up
+ * and to the left, which brings its right-hand and bottom edges into view.
+ */
+export const MARK_TILT = { x: -0.27, y: -0.42 } as const
 
 const unit = MARK_HEIGHT / markSize.height
+
+/**
+ * An extruded shape comes out faceted. This shades any edge gentler than
+ * the angle below as a curve, which is what turns the stepped rims and
+ * corners into smooth ones, and leaves the true edges sharp.
+ */
+const smooth = (geometry: BufferGeometry) => toCreasedNormals(geometry, Math.PI / 5)
 
 /** Logo units (y down, origin top left) to scene units (y up, centred). */
 const place = ([x, y]: Point): Point => [
@@ -76,31 +102,42 @@ function solid(
   if (centre) geometry.center()
   else geometry.translate(0, 0, -core / 2)
 
-  return geometry
+  return smooth(geometry)
 }
 
 export const markGeometry = solid(markOuter.map(place), {
   depth: MARK_DEPTH,
   radius: 3 * unit,
-  bevel: 0.05,
+  bevel: 0.045,
+  edgeSteps: 4,
   holes: [markCounter.map(place)],
   centre: false,
 })
 
-/** Corner points of a convex outline pushed out to both faces of a deep slab. */
-function hull(outline: readonly Point[], halfDepth: number) {
+const tilt = new Euler(MARK_TILT.x, MARK_TILT.y, 0)
+const corner = new Vector3()
+
+/**
+ * A convex part of the mark as the camera sees it once tilted, front face
+ * and back, pushed out a long way towards the camera and away from it.
+ */
+function keepOut(outline: readonly Point[], reach: number) {
   const points: number[] = []
   for (const [x, y] of outline.map(place)) {
-    points.push(x, y, halfDepth, x, y, -halfDepth)
+    for (const z of [MARK_DEPTH / 2, -MARK_DEPTH / 2]) {
+      corner.set(x, y, z).applyEuler(tilt)
+      points.push(corner.x, corner.y, reach, corner.x, corner.y, -reach)
+    }
   }
   return new Float32Array(points)
 }
 
 /**
- * The mark's collision shape is far deeper than the mark looks, so the
- * pieces gather round its outline and never slide across its face.
+ * The mark's collision shape is its outline as seen from the front, made
+ * far deeper than the mark is. The pieces gather round it and can never
+ * drift across its face.
  */
-export const markHulls = [hull(markStem, 3), hull(markBowl, 3), hull(markNotch, 3)]
+export const markHulls = [keepOut(markStem, 4), keepOut(markBowl, 4), keepOut(markNotch, 4)]
 
 /** A parallelogram with the same lean as the mark's upright edges. */
 const leaning = (width: number, height: number): Point[] => [
@@ -111,33 +148,80 @@ const leaning = (width: number, height: number): Point[] => [
 ]
 
 // Wide rounded edges, so the polished pieces have somewhere to catch the light.
-const piece = (outline: Point[], depth: number, radius = 0.1) =>
-  solid(outline, { depth, radius, bevel: 0.075, edgeSteps: 5 })
+const cut = (outline: Point[], depth: number, radius = 0.16) =>
+  solid(outline, { depth, radius, bevel: 0.12, edgeSteps: 6 })
 
-export const pieceGeometries = {
-  slab: piece(leaning(1.7, 1), 0.95),
-  block: piece(leaning(0.98, 0.98), 1.05),
-  tile: piece(leaning(1.45, 1.45), 0.5),
+/** A thick disc with a rounded rim. */
+function disc(radius: number, depth: number, rim: number) {
+  const shape = new Shape().absarc(0, 0, radius, 0, Math.PI * 2, false)
+  const geometry = new ExtrudeGeometry(shape, {
+    depth: depth - rim * 2,
+    bevelEnabled: true,
+    bevelThickness: rim,
+    bevelSize: rim,
+    bevelOffset: -rim,
+    bevelSegments: 10,
+    curveSegments: 48,
+  })
+  return smooth(geometry.center())
+}
+
+/** What physics treats a piece as. Simple solids are far cheaper than a hull. */
+export type PieceBounds =
+  | { kind: 'hull' }
+  | { kind: 'ball'; radius: number }
+  | { kind: 'capsule'; halfLength: number; radius: number }
+  /** A cylinder whose axis runs front to back. */
+  | { kind: 'cylinder'; halfDepth: number; radius: number }
+
+type Piece = { geometry: BufferGeometry; bounds: PieceBounds }
+
+const hull = (geometry: BufferGeometry): Piece => ({ geometry, bounds: { kind: 'hull' } })
+
+export const pieces = {
+  // Cut from the logo.
+  slab: hull(cut(leaning(2.5, 1.5), 1.4)),
+  block: hull(cut(leaning(1.5, 1.5), 1.55)),
+  tile: hull(cut(leaning(2.1, 2.1), 0.75)),
   // A short length of the same leaning section, long from front to back.
-  post: piece(leaning(0.7, 0.7), 1.5),
+  post: hull(cut(leaning(1, 1), 2.2)),
   // The counter of the mark, as the solid piece that was cut out of it.
-  offcut: piece(
-    markCounter.map(place).map(([x, y]): Point => [x * 1.8, y * 1.8]),
-    0.8,
-    0.05,
+  offcut: hull(
+    cut(
+      markCounter.map(place).map(([x, y]): Point => [x * 2.6, y * 2.6]),
+      1.1,
+      0.07,
+    ),
   ),
   // The corner taken off by the chamfer.
-  wedge: piece(
-    [
-      [0, 0],
-      [1.35, 0],
-      [0.37, 1.35],
-    ],
-    0.9,
+  wedge: hull(
+    cut(
+      [
+        [0, 0],
+        [2, 0],
+        [0.55, 2],
+      ],
+      1.3,
+    ),
   ),
-} as const
 
-export type PieceShape = keyof typeof pieceGeometries
+  // Round.
+  ball: { geometry: new SphereGeometry(1.05, 64, 40), bounds: { kind: 'ball', radius: 1.05 } },
+  pill: {
+    geometry: new CapsuleGeometry(0.62, 1.9, 16, 48),
+    bounds: { kind: 'capsule', halfLength: 0.95, radius: 0.62 },
+  },
+  ring: {
+    geometry: new TorusGeometry(1.05, 0.45, 32, 96),
+    bounds: { kind: 'cylinder', halfDepth: 0.45, radius: 1.5 },
+  },
+  puck: {
+    geometry: disc(1.15, 1, 0.3),
+    bounds: { kind: 'cylinder', halfDepth: 0.5, radius: 1.15 },
+  },
+} satisfies Record<string, Piece>
+
+export type PieceShape = keyof typeof pieces
 
 /** How a piece is finished: flat and chalky, or polished enough to mirror the room. */
 export type PieceFinish = 'matteLight' | 'matteDark' | 'chrome' | 'darkChrome' | 'gloss'
@@ -161,96 +245,55 @@ function seeded(seed: number) {
   }
 }
 
-const order: PieceShape[] = [
-  'slab',
-  'block',
-  'tile',
-  'post',
-  'block',
-  'slab',
-  'offcut',
-  'block',
-  'wedge',
-  'slab',
-  'tile',
-  'block',
-  'post',
-  'slab',
-  'block',
-  'tile',
-  'offcut',
-  'slab',
-  'block',
-  'wedge',
-  'slab',
-  'post',
-  'block',
-  'tile',
-  'slab',
-  'block',
-  'wedge',
-  'block',
-  'offcut',
-  'slab',
-  'block',
-  'post',
-  'tile',
-  'block',
-  'slab',
-  'wedge',
-  'block',
-  'slab',
-  'tile',
-  'block',
+// Dealt out by hand: round and cut pieces alternate, neighbours differ in
+// finish, and only a few are pale, which leaves the mark the brightest
+// thing in view. Smaller screens take the first few, so the mix holds at
+// any length.
+const dealt: [PieceShape, PieceFinish][] = [
+  ['ring', 'chrome'],
+  ['slab', 'matteDark'],
+  ['ball', 'gloss'],
+  ['block', 'darkChrome'],
+  ['pill', 'matteLight'],
+  ['tile', 'gloss'],
+  ['puck', 'darkChrome'],
+  ['wedge', 'matteDark'],
+  ['ball', 'chrome'],
+  ['offcut', 'matteDark'],
+  ['pill', 'gloss'],
+  ['block', 'matteLight'],
+  ['ring', 'darkChrome'],
+  ['slab', 'chrome'],
+  ['puck', 'matteDark'],
+  ['post', 'gloss'],
+  ['ball', 'darkChrome'],
+  ['tile', 'matteDark'],
+  ['pill', 'chrome'],
+  ['block', 'gloss'],
+  ['ring', 'gloss'],
+  ['wedge', 'darkChrome'],
+  ['puck', 'chrome'],
+  ['slab', 'matteDark'],
+  ['ball', 'matteLight'],
+  ['offcut', 'darkChrome'],
+  ['pill', 'matteDark'],
+  ['block', 'chrome'],
+  ['puck', 'gloss'],
+  ['tile', 'matteLight'],
+  ['ball', 'gloss'],
+  ['slab', 'darkChrome'],
+  ['ring', 'matteDark'],
+  ['wedge', 'chrome'],
+  ['pill', 'darkChrome'],
+  ['block', 'matteDark'],
+  ['ball', 'chrome'],
+  ['tile', 'gloss'],
+  ['puck', 'matteDark'],
+  ['slab', 'gloss'],
 ]
 
-// Dealt out by hand so neighbours differ. About two in three are polished
-// and only a few are pale, which leaves the mark the brightest thing in view.
-const finishes: PieceFinish[] = [
-  'darkChrome',
-  'matteDark',
-  'gloss',
-  'matteLight',
-  'chrome',
-  'matteDark',
-  'darkChrome',
-  'gloss',
-  'matteDark',
-  'chrome',
-  'matteDark',
-  'darkChrome',
-  'gloss',
-  'matteDark',
-  'matteLight',
-  'darkChrome',
-  'matteDark',
-  'gloss',
-  'chrome',
-  'matteDark',
-  'darkChrome',
-  'matteDark',
-  'gloss',
-  'matteDark',
-  'chrome',
-  'darkChrome',
-  'matteLight',
-  'gloss',
-  'matteDark',
-  'darkChrome',
-  'chrome',
-  'matteDark',
-  'gloss',
-  'darkChrome',
-  'matteDark',
-  'matteDark',
-  'matteLight',
-  'gloss',
-  'darkChrome',
-  'chrome',
-]
-
-/** The most pieces the scene will ever hold. Smaller screens take the first few. */
-export const PIECES_MAX = order.length
+/** The most pieces the scene will ever hold. */
+export const PIECES_MAX = dealt.length
 
 /**
  * Every piece, in order. Each starts scattered well out of frame, at an
@@ -262,15 +305,15 @@ export const pieceSpecs: PieceSpec[] = (() => {
   const turn = Math.PI * 2
   const golden = turn * 0.381966
 
-  return order.map((shape, index) => {
+  return dealt.map(([shape, finish], index) => {
     const angle = index * golden + random() * 0.4
-    const distance = 13 + random() * 6
+    const distance = 16 + random() * 7
 
     return {
       shape,
-      finish: finishes[index]!,
-      scale: 0.78 + random() * 0.5,
-      position: [Math.cos(angle) * distance, Math.sin(angle) * distance, (random() - 0.5) * 2],
+      finish,
+      scale: 0.8 + random() * 0.4,
+      position: [Math.cos(angle) * distance, Math.sin(angle) * distance, (random() - 0.5) * 3],
       rotation: [random() * turn, random() * turn, random() * turn],
     }
   })

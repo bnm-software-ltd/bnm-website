@@ -3,7 +3,9 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import {
   BallCollider,
+  CapsuleCollider,
   ConvexHullCollider,
+  CylinderCollider,
   Physics,
   RigidBody,
   type RapierRigidBody,
@@ -32,11 +34,13 @@ import {
 import { palette } from '@/lib/palette'
 
 import {
+  MARK_TILT,
   markGeometry,
   markHulls,
-  pieceGeometries,
+  pieces,
   pieceSpecs,
   PIECES_MAX,
+  type PieceBounds,
   type PieceFinish,
 } from './geometry'
 
@@ -66,11 +70,12 @@ const FRAME_WIDTH = 7.4
 const PULL = 15
 const PUSH = 8
 /** How far past the edge of the screen a released piece may drift, as a multiple of the frame. */
-const LEASH = 1.7
+const LEASH = 1.9
 const SWIRL = 0.5
-const FLATTEN = 9
-const POINTER_RADIUS = 1.15
-const BURST_REACH = 5.5
+/** How firmly the pieces are held to the mark's depth. Low enough that they pile two deep. */
+const FLATTEN = 5
+const POINTER_RADIUS = 1.4
+const BURST_REACH = 7
 const BURST_FORCE = 9
 
 /** The width and height of what the camera sees at the mark's depth. */
@@ -87,13 +92,28 @@ function frame(aspect: number) {
 function spread(aspect: number) {
   const { width, height } = frame(aspect)
   const x = width / 2
-  return { x, y: MathUtils.clamp(height / 2, x * 0.68, x * 1.7) }
+  return { x, y: MathUtils.clamp(height / 2, x * 0.68, x * 1.4) }
 }
 
-/** Enough pieces to cover most of that oval, whatever the screen. */
+/**
+ * The pieces are sized for a wide screen. On a narrow one they shrink, in
+ * a few coarse steps so that dragging a window about does not rebuild
+ * them on every frame.
+ */
+function pieceSize(aspect: number) {
+  const fit = frame(aspect).width / 12
+  return MathUtils.clamp(Math.round(fit * 10) / 10, 0.8, 1)
+}
+
+/**
+ * Enough pieces to fill that oval out to the edges of the screen. Narrow
+ * screens are mostly phones, so they stop a little short of the full set.
+ */
 function pieceCount(aspect: number) {
   const { x, y } = spread(aspect)
-  return MathUtils.clamp(Math.round(Math.PI * x * y * 0.36), 18, PIECES_MAX)
+  const size = pieceSize(aspect)
+  const most = size < 1 ? 30 : PIECES_MAX
+  return MathUtils.clamp(Math.round((Math.PI * x * y * 0.33) / (size * size)), 14, most)
 }
 
 const markMaterial = new MeshStandardMaterial({
@@ -107,11 +127,12 @@ const markMaterial = new MeshStandardMaterial({
  * polished ones mirror the room built in Studio below.
  */
 const finishes: Record<PieceFinish, MeshStandardMaterial> = {
-  matteLight: new MeshStandardMaterial({ color: palette.fore, roughness: 0.9, metalness: 0 }),
-  matteDark: new MeshStandardMaterial({ color: '#3c3c3c', roughness: 0.95, metalness: 0 }),
+  // A shade under the mark's own off-white, so the mark stays the brightest thing in view.
+  matteLight: new MeshStandardMaterial({ color: '#bdbdbd', roughness: 0.9, metalness: 0 }),
+  matteDark: new MeshStandardMaterial({ color: '#4b4b4b', roughness: 0.95, metalness: 0 }),
   chrome: new MeshStandardMaterial({
     color: palette.fore,
-    roughness: 0.07,
+    roughness: 0.1,
     metalness: 1,
     envMapIntensity: 1.5,
   }),
@@ -124,7 +145,7 @@ const finishes: Record<PieceFinish, MeshStandardMaterial> = {
   // Black lacquer: dark underneath, with a clear shine on top.
   gloss: new MeshStandardMaterial({
     color: '#161616',
-    roughness: 0.04,
+    roughness: 0.09,
     metalness: 0.55,
     envMapIntensity: 1.6,
   }),
@@ -235,7 +256,8 @@ function Studio() {
     const panel = (
       brightness: number,
       position: [number, number, number],
-      scale: [number, number, number],
+      size: [number, number],
+      faceCentre = true,
     ) => {
       const material = new MeshBasicMaterial({
         color: new Color(palette.fore).multiplyScalar(brightness),
@@ -243,26 +265,29 @@ function Studio() {
       })
       const mesh = new Mesh(box, material)
       mesh.position.set(...position)
-      mesh.scale.set(...scale)
+      mesh.scale.set(size[0], size[1], 0.05)
+      if (faceCentre) mesh.lookAt(0, 0, 0)
+      else mesh.rotation.x = Math.PI / 2
       materials.push(material)
       room.add(mesh)
     }
 
-    // A large soft key, upper left.
-    panel(10, [-7, 7, 6], [9, 4, 0.1])
-    // Strip lights overhead, so polished faces pick up bands, not a flat glare.
-    for (const z of [-3, 0, 3, 6]) panel(7, [1, 9, z], [14, 0.1, 0.5])
-    // A tall panel to the right and a low bounce from below.
-    panel(5, [9, 1, 4], [0.1, 9, 2.5])
-    panel(2, [0, -8, 3], [14, 0.1, 3])
-    // Behind the camera: uprights that the faces looking forward will mirror.
-    for (const x of [-7, -2.5, 2, 6.5]) panel(3.2, [x, 0, 13], [1.1, 11, 0.1])
-    // Rim lights behind the scene.
-    panel(4, [-9, -2, -5], [0.1, 8, 4])
-    panel(3, [8, 5, -6], [5, 0.1, 5])
+    // A big softbox over the viewer's left shoulder. On a polished ball
+    // this is the window-shaped highlight.
+    panel(7, [-9, 7, 11], [8, 5.5])
+    // A tall strip to the right, for the long streak down a pill or a rim.
+    panel(9, [10, 1, 8], [0.8, 12])
+    // Two strips overhead, lying flat.
+    panel(6, [0, 10, 1], [18, 0.7], false)
+    panel(4, [0, 10, 6], [18, 0.5], false)
+    // A low bounce from the floor and two rim lights behind.
+    panel(1.2, [0, -9, 4], [18, 5], false)
+    panel(4, [-10, -2, -6], [4, 9])
+    panel(3, [9, 6, -7], [6, 4])
 
     const generator = new PMREMGenerator(gl)
-    const target = generator.fromScene(room, 0.02)
+    // Rendered large: polished pieces show this map nearly unblurred.
+    const target = generator.fromScene(room, 0.015, 0.1, 100, { size: 512 })
     const previous = scene.environment
     // eslint-disable-next-line react-hooks/immutability -- a three.js scene is set up by assignment
     scene.environment = target.texture
@@ -320,7 +345,7 @@ function Lighting({ pointer }: { pointer: RefObject<Pointer> }) {
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0003}
-        shadow-normalBias={0.03}
+        shadow-normalBias={0.06}
         shadow-radius={3}
       />
       <directionalLight position={[7, -3, -5]} intensity={1.1} />
@@ -330,7 +355,10 @@ function Lighting({ pointer }: { pointer: RefObject<Pointer> }) {
   )
 }
 
-/** The mark: hung in the middle, turning a little towards the pointer. */
+/**
+ * The mark: hung in the middle with its face turned up and to the left,
+ * and swinging a little further towards the pointer.
+ */
 function Logo({ pointer }: { pointer: RefObject<Pointer> }) {
   const group = useRef<Group>(null)
   const clock = useRef(0)
@@ -342,8 +370,8 @@ function Logo({ pointer }: { pointer: RefObject<Pointer> }) {
     clock.current += delta
     const { current } = pointer
     const ease = 1 - Math.exp(-delta * 3)
-    const turnY = current.active ? current.x * 0.22 : 0
-    const turnX = current.active ? -current.y * 0.16 : 0
+    const turnY = MARK_TILT.y + (current.active ? current.x * 0.13 : 0)
+    const turnX = MARK_TILT.x + (current.active ? -current.y * 0.1 : 0)
 
     mark.rotation.y = MathUtils.lerp(mark.rotation.y, turnY, ease)
     mark.rotation.x = MathUtils.lerp(mark.rotation.x, turnX, ease)
@@ -351,7 +379,7 @@ function Logo({ pointer }: { pointer: RefObject<Pointer> }) {
   })
 
   return (
-    <group ref={group}>
+    <group ref={group} rotation={[MARK_TILT.x, MARK_TILT.y, 0]}>
       {/* The mark casts shadows but takes none, so its face stays clean. */}
       <mesh geometry={markGeometry} material={markMaterial} castShadow />
     </group>
@@ -397,6 +425,7 @@ const burstCentre = new Vector3()
 function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: RefObject<number> }) {
   const aspect = useThree((state) => state.size.width / state.size.height)
   const count = pieceCount(aspect)
+  const size = pieceSize(aspect)
   const specs = useMemo(() => pieceSpecs.slice(0, count), [count])
 
   const bodies = useRef<(RapierRigidBody | null)[]>([])
@@ -457,30 +486,57 @@ function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: Re
     }
   })
 
-  return specs.map((spec, index) => (
-    <RigidBody
-      key={index}
-      ref={(body) => {
-        bodies.current[index] = body
-      }}
-      colliders="hull"
-      position={spec.position}
-      rotation={spec.rotation}
-      scale={spec.scale}
-      linearDamping={2.6}
-      angularDamping={1.1}
-      friction={0.2}
-      restitution={0.1}
-      canSleep={false}
-    >
-      <mesh
-        geometry={pieceGeometries[spec.shape]}
-        material={finishes[spec.finish]}
-        castShadow
-        receiveShadow
-      />
-    </RigidBody>
-  ))
+  return specs.map((spec, index) => {
+    const { geometry, bounds } = pieces[spec.shape]
+    const scale = spec.scale * size
+
+    return (
+      <RigidBody
+        // A new size means new collision shapes, so the piece is rebuilt.
+        key={`${index}-${size}`}
+        ref={(body) => {
+          bodies.current[index] = body
+        }}
+        colliders={bounds.kind === 'hull' ? 'hull' : false}
+        position={spec.position}
+        rotation={spec.rotation}
+        linearDamping={2.6}
+        angularDamping={1.1}
+        friction={0.2}
+        restitution={0.1}
+        canSleep={false}
+      >
+        <mesh
+          geometry={geometry}
+          material={finishes[spec.finish]}
+          scale={scale}
+          castShadow
+          // A mirror shows no shadow, only a ragged edge where one would fall.
+          receiveShadow={spec.finish === 'matteLight' || spec.finish === 'matteDark'}
+        />
+        <Bounds bounds={bounds} scale={scale} />
+      </RigidBody>
+    )
+  })
+}
+
+/** The simple solid physics uses for a round piece. Cut pieces get a hull from their mesh. */
+function Bounds({ bounds, scale }: { bounds: PieceBounds; scale: number }) {
+  switch (bounds.kind) {
+    case 'ball':
+      return <BallCollider args={[bounds.radius * scale]} />
+    case 'capsule':
+      return <CapsuleCollider args={[bounds.halfLength * scale, bounds.radius * scale]} />
+    case 'cylinder':
+      return (
+        <CylinderCollider
+          args={[bounds.halfDepth * scale, bounds.radius * scale]}
+          rotation={[Math.PI / 2, 0, 0]}
+        />
+      )
+    case 'hull':
+      return null
+  }
 }
 
 /** Tells the page once the first frames are on screen. */
