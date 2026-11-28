@@ -15,15 +15,17 @@ import {
   BackSide,
   BoxGeometry,
   BufferAttribute,
-  CanvasTexture,
   Color,
+  DataTexture,
   DoubleSide,
+  LinearFilter,
   MathUtils,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   NeutralToneMapping,
   PMREMGenerator,
+  RGBAFormat,
   Scene as ThreeScene,
   SphereGeometry,
   SpriteMaterial,
@@ -765,26 +767,36 @@ const orbSpecs: OrbSpec[] = [
   },
 ]
 
-/** A soft round glow, drawn once and used for every orb. */
-function drawGlow() {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 128
-  const context = canvas.getContext('2d')
-  if (context) {
-    const glow = context.createRadialGradient(64, 64, 0, 64, 64, 64)
-    glow.addColorStop(0, 'rgba(255, 255, 255, 1)')
-    glow.addColorStop(0.1, 'rgba(255, 255, 255, 0.8)')
-    glow.addColorStop(0.25, 'rgba(255, 255, 255, 0.32)')
-    glow.addColorStop(0.55, 'rgba(255, 255, 255, 0.08)')
-    glow.addColorStop(1, 'rgba(255, 255, 255, 0)')
-    context.fillStyle = glow
-    context.fillRect(0, 0, 128, 128)
+/**
+ * A soft round glow, used for every orb. Each pixel is worked out here
+ * from its distance to the centre. Drawing it as a canvas gradient is
+ * shorter, but Safari dithers those, and enlarged to the size of a glow
+ * the dither shows as a scatter of coloured dots.
+ */
+function makeGlow(size = 256) {
+  const pixels = new Uint8Array(size * size * 4)
+  const middle = (size - 1) / 2
+
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const distance = Math.min(1, Math.hypot(x - middle, y - middle) / middle)
+      // A bright core, then a long tail that reaches nothing exactly at the edge.
+      const core = Math.exp(-distance * distance * 34) * 0.6
+      const tail = Math.pow(1 - distance, 2.4) * 0.4
+      const at = (y * size + x) * 4
+      pixels[at] = pixels[at + 1] = pixels[at + 2] = 255
+      pixels[at + 3] = Math.round((core + tail) * 255)
+    }
   }
-  return new CanvasTexture(canvas)
+
+  const texture = new DataTexture(pixels, size, size, RGBAFormat)
+  texture.magFilter = LinearFilter
+  texture.minFilter = LinearFilter
+  texture.needsUpdate = true
+  return texture
 }
 
-// This file only ever loads in a browser, but nothing breaks if it does not.
-const glowTexture = typeof document === 'undefined' ? null : drawGlow()
+const glowTexture = makeGlow()
 
 const glowing = {
   map: glowTexture,
