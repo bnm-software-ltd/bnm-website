@@ -223,8 +223,8 @@ export const pieces = {
 
 export type PieceShape = keyof typeof pieces
 
-/** How a piece is finished: flat and chalky, or polished enough to mirror the room. */
-export type PieceFinish = 'matteLight' | 'matteDark' | 'chrome' | 'darkChrome' | 'gloss'
+/** How a piece is finished: flat and chalky, a soft sheen, or polished enough to mirror the room. */
+export type PieceFinish = 'matteLight' | 'matteDark' | 'chrome' | 'satin' | 'gloss'
 
 export type PieceSpec = {
   shape: PieceShape
@@ -253,43 +253,49 @@ const dealt: [PieceShape, PieceFinish][] = [
   ['ring', 'chrome'],
   ['slab', 'matteDark'],
   ['ball', 'gloss'],
-  ['block', 'darkChrome'],
+  ['block', 'satin'],
   ['pill', 'matteLight'],
   ['tile', 'gloss'],
-  ['puck', 'darkChrome'],
+  ['puck', 'satin'],
   ['wedge', 'matteDark'],
   ['ball', 'chrome'],
   ['offcut', 'matteDark'],
   ['pill', 'gloss'],
   ['block', 'matteLight'],
-  ['ring', 'darkChrome'],
+  ['ring', 'satin'],
   ['slab', 'chrome'],
   ['puck', 'matteDark'],
   ['post', 'gloss'],
-  ['ball', 'darkChrome'],
+  ['ball', 'satin'],
   ['tile', 'matteDark'],
   ['pill', 'chrome'],
   ['block', 'gloss'],
   ['ring', 'gloss'],
-  ['wedge', 'darkChrome'],
+  ['wedge', 'satin'],
   ['puck', 'chrome'],
   ['slab', 'matteDark'],
   ['ball', 'matteLight'],
-  ['offcut', 'darkChrome'],
+  ['offcut', 'satin'],
   ['pill', 'matteDark'],
   ['block', 'chrome'],
   ['puck', 'gloss'],
   ['tile', 'matteLight'],
   ['ball', 'gloss'],
-  ['slab', 'darkChrome'],
+  ['slab', 'satin'],
   ['ring', 'matteDark'],
   ['wedge', 'chrome'],
-  ['pill', 'darkChrome'],
+  ['pill', 'satin'],
   ['block', 'matteDark'],
   ['ball', 'chrome'],
   ['tile', 'gloss'],
   ['puck', 'matteDark'],
   ['slab', 'gloss'],
+  ['ring', 'chrome'],
+  ['block', 'satin'],
+  ['ball', 'matteDark'],
+  ['offcut', 'gloss'],
+  ['pill', 'matteLight'],
+  ['wedge', 'matteDark'],
 ]
 
 /** The most pieces the scene will ever hold. */
@@ -312,7 +318,7 @@ export const pieceSpecs: PieceSpec[] = (() => {
     return {
       shape,
       finish,
-      scale: 0.8 + random() * 0.4,
+      scale: 0.7 + random() * 0.34,
       position: [Math.cos(angle) * distance, Math.sin(angle) * distance, (random() - 0.5) * 3],
       rotation: [random() * turn, random() * turn, random() * turn],
     }
