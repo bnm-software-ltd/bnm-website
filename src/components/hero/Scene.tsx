@@ -99,6 +99,9 @@ const KNOCK = 1.5
 const KNOCK_SPRING = 38
 const KNOCK_DRAG = 5
 
+/** The most pieces a narrow screen is given, however many are asked for. */
+const PIECES_NARROW = 40
+
 const ORB_REACH = 8
 /** How hard an orb is drawn towards the spot it is wandering to. */
 const ORB_SPRING = 5
@@ -628,9 +631,12 @@ const burstCentre = new Vector3()
 function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: RefObject<number> }) {
   const aspect = useThree((state) => state.size.width / state.size.height)
   const tune = useSettings()
+  const fit = pieceSize(aspect)
   const count =
-    tune.count > 0 ? Math.min(Math.round(tune.count), PIECES_LIMIT) : pieceCount(aspect, tune.size)
-  const size = pieceSize(aspect) * tune.size
+    tune.count > 0
+      ? Math.min(Math.round(tune.count), fit < 1 ? PIECES_NARROW : PIECES_LIMIT)
+      : pieceCount(aspect, tune.size)
+  const size = fit * tune.size
   const specs = useMemo(() => pieceSpecs.slice(0, count), [count])
 
   const bodies = useRef<(RapierRigidBody | null)[]>([])

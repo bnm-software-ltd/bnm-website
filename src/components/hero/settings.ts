@@ -12,7 +12,10 @@ export type Settings = {
   shape: PieceShape | 'mixed'
   /** One finish for every piece, or the usual mix. */
   finish: PieceFinish | 'mixed'
-  /** How many pieces. 0 leaves it to the size of the screen. */
+  /**
+   * How many pieces on a wide screen. Narrow screens, which are mostly
+   * phones, stop at 40. 0 leaves it to the size of the screen entirely.
+   */
   count: number
   /** A multiplier on the size of every piece. */
   size: number
@@ -58,26 +61,26 @@ export const moods = [
 ] as const
 
 export const defaults: Settings = {
-  shape: 'pebble',
-  finish: 'mixed',
-  count: 0,
+  shape: 'post',
+  finish: 'gloss',
+  count: 64,
   size: 1,
 
-  pull: 15,
-  pointerForce: 26,
-  clickForce: 15,
+  pull: 8,
+  pointerForce: 0,
+  clickForce: 21,
 
   mood: 0,
   colourA: '#ff6a2b',
   colourB: '#ff2e7e',
   orbs: 5,
-  orbLight: 30,
-  wash: 0.5,
-  keyLight: 620,
-  fill: 0.14,
-  reflections: 0.32,
+  orbLight: 8,
+  wash: 1,
+  keyLight: 1600,
+  fill: 1.56,
+  reflections: 0.54,
   haze: true,
-  backdrop: 1,
+  backdrop: 1.55,
 }
 
 const STORAGE_KEY = 'scene-settings'
