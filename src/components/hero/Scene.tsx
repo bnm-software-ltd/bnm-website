@@ -10,7 +10,9 @@ import {
 } from '@react-three/rapier'
 import { Suspense, useEffect, useMemo, useRef, type RefObject } from 'react'
 import {
+  BackSide,
   BoxGeometry,
+  BufferAttribute,
   Color,
   DoubleSide,
   MathUtils,
@@ -20,6 +22,7 @@ import {
   NeutralToneMapping,
   PMREMGenerator,
   Scene as ThreeScene,
+  SphereGeometry,
   Vector3,
   type Group,
   type PerspectiveCamera,
@@ -33,9 +36,8 @@ import {
   markHulls,
   pieceGeometries,
   pieceSpecs,
-  PIECES_COMPACT,
-  PIECES_FULL,
-  type PieceSpec,
+  PIECES_MAX,
+  type PieceFinish,
 } from './geometry'
 
 export type Pointer = {
@@ -53,7 +55,6 @@ type Props = {
   /** 0 with the hero in view, rising to 1 as it scrolls away. */
   release: RefObject<number>
   paused: boolean
-  compact: boolean
   onReady: () => void
 }
 
@@ -63,38 +64,73 @@ const FRAME_HEIGHT = 8.6
 const FRAME_WIDTH = 7.4
 
 const PULL = 15
-const PUSH = 7
-const LEASH = 8.5
-const SWIRL = 0.55
-const FLATTEN = 14
-const POINTER_RADIUS = 0.8
-const BURST_REACH = 3.4
-const BURST_FORCE = 11
+const PUSH = 8
+/** How far past the edge of the screen a released piece may drift, as a multiple of the frame. */
+const LEASH = 1.7
+const SWIRL = 0.5
+const FLATTEN = 9
+const POINTER_RADIUS = 1.15
+const BURST_REACH = 5.5
+const BURST_FORCE = 9
 
-const lightMaterial = new MeshStandardMaterial({
+/** The width and height of what the camera sees at the mark's depth. */
+function frame(aspect: number) {
+  const height = Math.max(FRAME_HEIGHT, FRAME_WIDTH / aspect)
+  return { width: height * aspect, height }
+}
+
+/**
+ * The oval the pieces spread out to fill, as half its width and height.
+ * It follows the shape of the screen, but very wide and very tall screens
+ * are rounded off, or the pieces settle into a thin band or a narrow tower.
+ */
+function spread(aspect: number) {
+  const { width, height } = frame(aspect)
+  const x = width / 2
+  return { x, y: MathUtils.clamp(height / 2, x * 0.68, x * 1.7) }
+}
+
+/** Enough pieces to cover most of that oval, whatever the screen. */
+function pieceCount(aspect: number) {
+  const { x, y } = spread(aspect)
+  return MathUtils.clamp(Math.round(Math.PI * x * y * 0.36), 18, PIECES_MAX)
+}
+
+const markMaterial = new MeshStandardMaterial({
   color: palette.fore,
   roughness: 0.5,
   metalness: 0,
 })
 
-// The dark pieces sit a shade or two up from the page, so they still catch the light.
-const darkMaterial = new MeshStandardMaterial({
-  color: '#4a4a4a',
-  roughness: 0.4,
-  metalness: 0.1,
-})
+/**
+ * Five finishes in the two colours. The matte ones only take light; the
+ * polished ones mirror the room built in Studio below.
+ */
+const finishes: Record<PieceFinish, MeshStandardMaterial> = {
+  matteLight: new MeshStandardMaterial({ color: palette.fore, roughness: 0.9, metalness: 0 }),
+  matteDark: new MeshStandardMaterial({ color: '#3c3c3c', roughness: 0.95, metalness: 0 }),
+  chrome: new MeshStandardMaterial({
+    color: palette.fore,
+    roughness: 0.07,
+    metalness: 1,
+    envMapIntensity: 1.5,
+  }),
+  darkChrome: new MeshStandardMaterial({
+    color: '#5c5c5c',
+    roughness: 0.12,
+    metalness: 1,
+    envMapIntensity: 1.7,
+  }),
+  // Black lacquer: dark underneath, with a clear shine on top.
+  gloss: new MeshStandardMaterial({
+    color: '#161616',
+    roughness: 0.04,
+    metalness: 0.55,
+    envMapIntensity: 1.6,
+  }),
+}
 
-const darkerMaterial = new MeshStandardMaterial({
-  color: '#303030',
-  roughness: 0.28,
-  metalness: 0.3,
-})
-
-const pieceMaterials = { light: lightMaterial, dark: darkMaterial, darker: darkerMaterial }
-
-export default function Scene({ pointer, release, paused, compact, onReady }: Props) {
-  const specs = useMemo(() => pieceSpecs(compact ? PIECES_COMPACT : PIECES_FULL), [compact])
-
+export default function Scene({ pointer, release, paused, onReady }: Props) {
   return (
     <Canvas
       shadows="percentage"
@@ -120,7 +156,7 @@ export default function Scene({ pointer, release, paused, compact, onReady }: Pr
             ))}
           </RigidBody>
           <PointerBody pointer={pointer} />
-          <Pieces specs={specs} pointer={pointer} release={release} />
+          <Pieces pointer={pointer} release={release} />
         </Physics>
       </Suspense>
       <Ready onReady={onReady} />
@@ -139,8 +175,7 @@ function Framing({ pointer }: { pointer: RefObject<Pointer> }) {
     const aspect = size.width / size.height
     if (aspect !== fitted.current) {
       fitted.current = aspect
-      const height = Math.max(FRAME_HEIGHT, FRAME_WIDTH / aspect)
-      camera.position.z = height / 2 / Math.tan(MathUtils.degToRad(FOV / 2))
+      camera.position.z = frame(aspect).height / 2 / Math.tan(MathUtils.degToRad(FOV / 2))
     }
 
     const { current } = pointer
@@ -176,6 +211,27 @@ function Studio() {
     const box = new BoxGeometry()
     const materials: MeshBasicMaterial[] = []
 
+    // The walls of the room: a soft sweep from bright at upper left to
+    // near black opposite, so a polished face always has a tone to mirror.
+    const dome = new SphereGeometry(40, 48, 24)
+    const brightest = new Vector3(-0.55, 0.75, 0.35).normalize()
+    const towards = new Vector3()
+    const positions = dome.getAttribute('position')
+    const shades = new Float32Array(positions.count * 3)
+    const base = new Color(palette.fore)
+    for (let i = 0; i < positions.count; i += 1) {
+      towards.fromBufferAttribute(positions, i).normalize()
+      const facing = towards.dot(brightest) * 0.5 + 0.5
+      const shade = 0.03 + Math.pow(facing, 2.6) * 1.1
+      shades[i * 3] = base.r * shade
+      shades[i * 3 + 1] = base.g * shade
+      shades[i * 3 + 2] = base.b * shade
+    }
+    dome.setAttribute('color', new BufferAttribute(shades, 3))
+    const wall = new MeshBasicMaterial({ vertexColors: true, side: BackSide })
+    materials.push(wall)
+    room.add(new Mesh(dome, wall))
+
     const panel = (
       brightness: number,
       position: [number, number, number],
@@ -188,19 +244,25 @@ function Studio() {
       const mesh = new Mesh(box, material)
       mesh.position.set(...position)
       mesh.scale.set(...scale)
-      mesh.lookAt(0, 0, 0)
       materials.push(material)
       room.add(mesh)
     }
 
-    panel(9, [-6, 7, 6], [9, 3, 0.1])
-    panel(5, [8, 2, 5], [3, 8, 0.1])
-    panel(2.5, [0, -7, 4], [12, 2, 0.1])
-    panel(3, [-9, -1, -4], [4, 8, 0.1])
-    panel(1.2, [0, 0, 12], [6, 6, 0.1])
+    // A large soft key, upper left.
+    panel(10, [-7, 7, 6], [9, 4, 0.1])
+    // Strip lights overhead, so polished faces pick up bands, not a flat glare.
+    for (const z of [-3, 0, 3, 6]) panel(7, [1, 9, z], [14, 0.1, 0.5])
+    // A tall panel to the right and a low bounce from below.
+    panel(5, [9, 1, 4], [0.1, 9, 2.5])
+    panel(2, [0, -8, 3], [14, 0.1, 3])
+    // Behind the camera: uprights that the faces looking forward will mirror.
+    for (const x of [-7, -2.5, 2, 6.5]) panel(3.2, [x, 0, 13], [1.1, 11, 0.1])
+    // Rim lights behind the scene.
+    panel(4, [-9, -2, -5], [0.1, 8, 4])
+    panel(3, [8, 5, -6], [5, 0.1, 5])
 
     const generator = new PMREMGenerator(gl)
-    const target = generator.fromScene(room, 0.03)
+    const target = generator.fromScene(room, 0.02)
     const previous = scene.environment
     // eslint-disable-next-line react-hooks/immutability -- a three.js scene is set up by assignment
     scene.environment = target.texture
@@ -211,6 +273,7 @@ function Studio() {
       target.dispose()
       generator.dispose()
       box.dispose()
+      dome.dispose()
       for (const material of materials) material.dispose()
     }
   }, [gl, scene])
@@ -243,26 +306,26 @@ function Lighting({ pointer }: { pointer: RefObject<Pointer> }) {
       light.position.x = MathUtils.lerp(light.position.x, pointerTarget.x, ease)
       light.position.y = MathUtils.lerp(light.position.y, pointerTarget.y, ease)
     }
-    light.intensity = MathUtils.lerp(light.intensity, current.active ? 4.5 : 0, ease * 0.5)
+    light.intensity = MathUtils.lerp(light.intensity, current.active ? 9 : 0, ease * 0.5)
   })
 
   return (
     <>
-      {/* A narrow key light, so the cluster falls away into the dark at its edges. */}
+      {/* A wide, soft-edged key light: bright on the mark, falling away towards the corners. */}
       <spotLight
-        position={[-6, 8, 9]}
-        angle={0.36}
+        position={[-6, 8, 11]}
+        angle={0.62}
         penumbra={1}
-        intensity={740}
+        intensity={900}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0003}
-        shadow-normalBias={0.02}
+        shadow-normalBias={0.03}
         shadow-radius={3}
       />
       <directionalLight position={[7, -3, -5]} intensity={1.1} />
       {/* A small light carried by the pointer, so what you touch lights up. */}
-      <pointLight ref={torch} position={[0, 0, 2.4]} intensity={0} distance={8} decay={1.6} />
+      <pointLight ref={torch} position={[0, 0, 3]} intensity={0} distance={11} decay={1.5} />
     </>
   )
 }
@@ -290,7 +353,7 @@ function Logo({ pointer }: { pointer: RefObject<Pointer> }) {
   return (
     <group ref={group}>
       {/* The mark casts shadows but takes none, so its face stays clean. */}
-      <mesh geometry={markGeometry} material={lightMaterial} castShadow />
+      <mesh geometry={markGeometry} material={markMaterial} castShadow />
     </group>
   )
 }
@@ -331,25 +394,25 @@ const burstCentre = new Vector3()
  * the plane it hangs in, and carried slowly round it. Scrolling away lets
  * go of them.
  */
-function Pieces({
-  specs,
-  pointer,
-  release,
-}: {
-  specs: PieceSpec[]
-  pointer: RefObject<Pointer>
-  release: RefObject<number>
-}) {
+function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: RefObject<number> }) {
+  const aspect = useThree((state) => state.size.width / state.size.height)
+  const count = pieceCount(aspect)
+  const specs = useMemo(() => pieceSpecs.slice(0, count), [count])
+
   const bodies = useRef<(RapierRigidBody | null)[]>([])
   const clock = useRef(0)
   const handled = useRef(0)
 
-  useFrame(({ camera }, delta) => {
+  useFrame(({ camera, size }, delta) => {
     const step = Math.min(delta, 1 / 30)
     clock.current += step
 
     const breath = 1 + Math.sin(clock.current * 0.55) * 0.12
     const pull = MathUtils.lerp(PULL * breath, -PUSH, release.current)
+
+    // The pull follows the shape of the screen, so the pieces spread out
+    // to fill it instead of bunching into a ball round the mark.
+    const { x: reachX, y: reachY } = spread(size.width / size.height)
 
     // A click or tap knocks back everything near it.
     const burst = pointer.current.presses !== handled.current
@@ -375,12 +438,19 @@ function Pieces({
         }
       }
 
-      const distance = Math.hypot(x, y) || 1
-      const nx = x / distance
-      const ny = y / distance
+      // Straight out from the centre, measured against the screen's proportions.
+      const slopeX = x / (reachX * reachX)
+      const slopeY = y / (reachY * reachY)
+      const slope = Math.hypot(slopeX, slopeY) || 1
+      const nx = slopeX / slope
+      const ny = slopeY / slope
+      // 1 at the edge of the screen.
+      const out = Math.hypot(x / reachX, y / reachY)
 
-      let inward = pull
-      if (distance > LEASH) inward += (distance - LEASH) * 6
+      // The pull eases off towards the middle, so the pieces round the
+      // mark rest against it lightly and are easy to push about.
+      let inward = pull > 0 ? pull * MathUtils.clamp(out, 0.3, 1.1) : pull
+      if (out > LEASH) inward += (out - LEASH) * 40
 
       impulse.set(-nx * inward - ny * SWIRL, -ny * inward + nx * SWIRL, -z * FLATTEN)
       body.applyImpulse(impulse.multiplyScalar(mass * step), true)
@@ -396,6 +466,7 @@ function Pieces({
       colliders="hull"
       position={spec.position}
       rotation={spec.rotation}
+      scale={spec.scale}
       linearDamping={2.6}
       angularDamping={1.1}
       friction={0.2}
@@ -404,7 +475,7 @@ function Pieces({
     >
       <mesh
         geometry={pieceGeometries[spec.shape]}
-        material={pieceMaterials[spec.tone]}
+        material={finishes[spec.finish]}
         castShadow
         receiveShadow
       />

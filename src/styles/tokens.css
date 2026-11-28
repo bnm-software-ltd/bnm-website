@@ -13,6 +13,14 @@
   --fore: #dadada;
   --dim: #9c9c9c;
 
+  /*
+   * Text laid over the 3D scene is drawn with a difference blend, so it
+   * turns dark when a pale piece passes behind it. These are the values
+   * that come out as --fore and --dim on the ground colour.
+   */
+  --fore-blend: #f6f6f6;
+  --dim-blend: #b8b8b8;
+
   /* Type: one variable family, with weight and width axes. */
   --font-sans: var(--font-saira), 'Helvetica Neue', Arial, sans-serif;
   --step--1: clamp(0.8125rem, 0.78rem + 0.15vw, 0.9375rem);

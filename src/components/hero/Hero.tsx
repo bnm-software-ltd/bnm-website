@@ -13,7 +13,6 @@ import type { Pointer } from './Scene'
 const Scene = dynamic(() => import('./Scene'), { ssr: false })
 
 const reducedMotion = '(prefers-reduced-motion: reduce)'
-const narrow = '(max-width: 700px)'
 
 let webgl: boolean | undefined
 
@@ -62,7 +61,6 @@ export function Hero() {
   const [inView, setInView] = useState(true)
 
   const still = useMediaQuery(reducedMotion)
-  const compact = useMediaQuery(narrow)
   const live = useCanRender() && !still
 
   const onReady = useCallback(() => setReady(true), [])
@@ -122,13 +120,7 @@ export function Hero() {
         <Mark className={styles.flat} />
         {live ? (
           <div className={styles.scene} data-ready={ready}>
-            <Scene
-              pointer={pointer}
-              release={release}
-              paused={!inView}
-              compact={compact}
-              onReady={onReady}
-            />
+            <Scene pointer={pointer} release={release} paused={!inView} onReady={onReady} />
           </div>
         ) : null}
       </div>

@@ -7,6 +7,8 @@
   justify-content: space-between;
   gap: var(--space-m);
   padding: var(--gutter);
+  color: var(--fore-blend);
+  mix-blend-mode: difference;
 }
 
 .name {
@@ -19,11 +21,11 @@
 
 .contact {
   padding-bottom: 0.15em;
-  border-bottom: 1px solid var(--dim);
+  border-bottom: 1px solid var(--dim-blend);
   text-decoration: none;
   transition: border-color 200ms ease-out;
 }
 
 .contact:hover {
-  border-color: var(--fore);
+  border-color: var(--fore-blend);
 }

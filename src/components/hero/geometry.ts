@@ -46,6 +46,8 @@ type SolidOptions = {
   depth: number
   radius: number
   bevel: number
+  /** Steps in the rounded edge. More steps give a smoother highlight. */
+  edgeSteps?: number
   holes?: Point[][]
   centre?: boolean
 }
@@ -53,7 +55,7 @@ type SolidOptions = {
 /** A flat outline given thickness, with softened corners and edges. */
 function solid(
   outline: Point[],
-  { depth, radius, bevel, holes = [], centre = true }: SolidOptions,
+  { depth, radius, bevel, edgeSteps = 3, holes = [], centre = true }: SolidOptions,
 ) {
   const shape = trace(new Shape(), roundCorners(outline, radius))
   for (const hole of holes) {
@@ -67,8 +69,8 @@ function solid(
     bevelThickness: bevel,
     bevelSize: bevel,
     bevelOffset: -bevel,
-    bevelSegments: 3,
-    curveSegments: 6,
+    bevelSegments: edgeSteps,
+    curveSegments: 8,
   })
 
   if (centre) geometry.center()
@@ -98,7 +100,7 @@ function hull(outline: readonly Point[], halfDepth: number) {
  * The mark's collision shape is far deeper than the mark looks, so the
  * pieces gather round its outline and never slide across its face.
  */
-export const markHulls = [hull(markStem, 2), hull(markBowl, 2), hull(markNotch, 2)]
+export const markHulls = [hull(markStem, 3), hull(markBowl, 3), hull(markNotch, 3)]
 
 /** A parallelogram with the same lean as the mark's upright edges. */
 const leaning = (width: number, height: number): Point[] => [
@@ -108,40 +110,42 @@ const leaning = (width: number, height: number): Point[] => [
   [0, 0],
 ]
 
-const piece = (outline: Point[], depth: number, radius = 0.03) =>
-  solid(outline, { depth, radius, bevel: 0.03 })
+// Wide rounded edges, so the polished pieces have somewhere to catch the light.
+const piece = (outline: Point[], depth: number, radius = 0.1) =>
+  solid(outline, { depth, radius, bevel: 0.075, edgeSteps: 5 })
 
 export const pieceGeometries = {
-  slab: piece(leaning(0.84, 0.5), 0.5),
-  block: piece(leaning(0.46, 0.46), 0.5),
-  tile: piece(leaning(0.66, 0.66), 0.26),
-  bar: piece(leaning(0.2, 1.15), 0.2),
+  slab: piece(leaning(1.7, 1), 0.95),
+  block: piece(leaning(0.98, 0.98), 1.05),
+  tile: piece(leaning(1.45, 1.45), 0.5),
   // A short length of the same leaning section, long from front to back.
-  post: piece(leaning(0.3, 0.3), 0.95),
+  post: piece(leaning(0.7, 0.7), 1.5),
   // The counter of the mark, as the solid piece that was cut out of it.
   offcut: piece(
-    markCounter.map(place).map(([x, y]): Point => [x * 0.85, y * 0.85]),
-    0.4,
-    0.02,
+    markCounter.map(place).map(([x, y]): Point => [x * 1.8, y * 1.8]),
+    0.8,
+    0.05,
   ),
   // The corner taken off by the chamfer.
   wedge: piece(
     [
       [0, 0],
-      [0.62, 0],
-      [0.17, 0.62],
+      [1.35, 0],
+      [0.37, 1.35],
     ],
-    0.42,
+    0.9,
   ),
 } as const
 
 export type PieceShape = keyof typeof pieceGeometries
 
-export type PieceTone = 'light' | 'dark' | 'darker'
+/** How a piece is finished: flat and chalky, or polished enough to mirror the room. */
+export type PieceFinish = 'matteLight' | 'matteDark' | 'chrome' | 'darkChrome' | 'gloss'
 
 export type PieceSpec = {
   shape: PieceShape
-  tone: PieceTone
+  finish: PieceFinish
+  scale: number
   position: [number, number, number]
   rotation: [number, number, number]
 }
@@ -160,60 +164,114 @@ function seeded(seed: number) {
 const order: PieceShape[] = [
   'slab',
   'block',
-  'bar',
-  'post',
   'tile',
-  'block',
-  'offcut',
-  'slab',
   'post',
   'block',
-  'bar',
+  'slab',
+  'offcut',
+  'block',
   'wedge',
   'slab',
   'tile',
   'block',
   'post',
   'slab',
-  'bar',
   'block',
+  'tile',
   'offcut',
+  'slab',
+  'block',
+  'wedge',
+  'slab',
+  'post',
+  'block',
   'tile',
   'slab',
   'block',
-  'post',
   'wedge',
   'block',
-  'bar',
+  'offcut',
   'slab',
-  'tile',
   'block',
   'post',
+  'tile',
+  'block',
   'slab',
-  'offcut',
+  'wedge',
+  'block',
+  'slab',
+  'tile',
   'block',
 ]
 
-/** Where each piece starts: scattered in a wide ring, out of frame. */
-export function pieceSpecs(count: number): PieceSpec[] {
+// Dealt out by hand so neighbours differ. About two in three are polished
+// and only a few are pale, which leaves the mark the brightest thing in view.
+const finishes: PieceFinish[] = [
+  'darkChrome',
+  'matteDark',
+  'gloss',
+  'matteLight',
+  'chrome',
+  'matteDark',
+  'darkChrome',
+  'gloss',
+  'matteDark',
+  'chrome',
+  'matteDark',
+  'darkChrome',
+  'gloss',
+  'matteDark',
+  'matteLight',
+  'darkChrome',
+  'matteDark',
+  'gloss',
+  'chrome',
+  'matteDark',
+  'darkChrome',
+  'matteDark',
+  'gloss',
+  'matteDark',
+  'chrome',
+  'darkChrome',
+  'matteLight',
+  'gloss',
+  'matteDark',
+  'darkChrome',
+  'chrome',
+  'matteDark',
+  'gloss',
+  'darkChrome',
+  'matteDark',
+  'matteDark',
+  'matteLight',
+  'gloss',
+  'darkChrome',
+  'chrome',
+]
+
+/** The most pieces the scene will ever hold. Smaller screens take the first few. */
+export const PIECES_MAX = order.length
+
+/**
+ * Every piece, in order. Each starts scattered well out of frame, at an
+ * angle that does not depend on how many are in play, so a resize only
+ * adds or removes pieces at the end.
+ */
+export const pieceSpecs: PieceSpec[] = (() => {
   const random = seeded(11)
   const turn = Math.PI * 2
+  const golden = turn * 0.381966
 
-  return order.slice(0, count).map((shape, index) => {
-    const angle = (index / count) * turn + random() * 0.5
-    const distance = 7.5 + random() * 5
-
-    const pick = random()
+  return order.map((shape, index) => {
+    const angle = index * golden + random() * 0.4
+    const distance = 13 + random() * 6
 
     return {
       shape,
-      // Mostly dark, so the mark stays the brightest thing in the frame.
-      tone: pick < 0.24 ? 'light' : pick < 0.66 ? 'dark' : 'darker',
-      position: [Math.cos(angle) * distance, Math.sin(angle) * distance, (random() - 0.5) * 1.2],
+      finish: finishes[index]!,
+      scale: 0.78 + random() * 0.5,
+      position: [Math.cos(angle) * distance, Math.sin(angle) * distance, (random() - 0.5) * 2],
       rotation: [random() * turn, random() * turn, random() * turn],
     }
   })
-}
-
-export const PIECES_FULL = order.length
-export const PIECES_COMPACT = 20
+})()

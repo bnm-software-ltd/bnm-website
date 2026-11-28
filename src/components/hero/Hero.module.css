@@ -46,6 +46,8 @@
   justify-content: space-between;
   gap: var(--space-m);
   padding: var(--gutter);
+  color: var(--fore-blend);
+  mix-blend-mode: difference;
   pointer-events: none;
 }
 
@@ -59,7 +61,7 @@
 .cue {
   position: relative;
   padding-right: 3.25rem;
-  color: var(--dim);
+  color: var(--dim-blend);
   font-size: var(--step--1);
 }
 
