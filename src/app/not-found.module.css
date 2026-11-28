@@ -1,0 +1,23 @@
+.page {
+  display: grid;
+  align-content: end;
+  gap: var(--space-m);
+  min-height: 100svh;
+  padding: var(--gutter);
+  font-size: var(--step-1);
+}
+
+.heading {
+  max-width: 14ch;
+  font-size: clamp(2.25rem, 8vw, 7rem);
+  font-weight: 800;
+  font-stretch: 125%;
+  line-height: 0.95;
+  letter-spacing: -0.025em;
+}
+
+.page a {
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 0.12em;
+  text-underline-offset: 0.22em;
+}

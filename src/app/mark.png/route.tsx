@@ -1,0 +1,7 @@
+import { markSizes, renderMark } from '@/lib/brand-images'
+
+export const dynamic = 'force-static'
+
+export function GET() {
+  return renderMark(markSizes.icon)
+}
