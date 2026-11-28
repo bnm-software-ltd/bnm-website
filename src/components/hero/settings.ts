@@ -10,8 +10,12 @@ import type { PieceFinish, PieceShape } from './geometry'
 export type Settings = {
   /** One shape for every piece, or the usual mix. */
   shape: PieceShape | 'mixed'
-  /** One finish for every piece, or the usual mix. */
-  finish: PieceFinish | 'mixed'
+  /**
+   * One finish for every piece, the mix of all of them, or `lacquer`:
+   * black lacquer in three sheens, most pieces fully polished and a few
+   * a little duller.
+   */
+  finish: PieceFinish | 'mixed' | 'lacquer'
   /**
    * How many pieces on a wide screen. Narrow screens, which are mostly
    * phones, stop at 40. 0 leaves it to the size of the screen entirely.
@@ -62,7 +66,7 @@ export const moods = [
 
 export const defaults: Settings = {
   shape: 'post',
-  finish: 'gloss',
+  finish: 'lacquer',
   count: 64,
   size: 1,
 
@@ -83,7 +87,7 @@ export const defaults: Settings = {
   backdrop: 1.55,
 }
 
-const STORAGE_KEY = 'scene-settings'
+const STORAGE_KEY = 'scene-settings-2'
 
 /** Reads one setting from text, as it arrives from storage or the address bar. */
 function parse<K extends keyof Settings>(key: K, text: string): Settings[K] | undefined {
@@ -133,8 +137,16 @@ const listeners = new Set<() => void>()
 function publish(next: Settings, remember: boolean) {
   current = next
   try {
-    if (remember) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-    else window.localStorage.removeItem(STORAGE_KEY)
+    if (remember) {
+      // Only what differs from the defaults is kept, so a default that
+      // changes later still comes through unless it was set by hand here.
+      const changed = Object.entries(next).filter(
+        ([key, value]) => value !== defaults[key as keyof Settings],
+      )
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(changed)))
+    } else {
+      window.localStorage.removeItem(STORAGE_KEY)
+    }
   } catch {
     // Storage is unavailable. The change still applies until the page reloads.
   }

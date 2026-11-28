@@ -167,8 +167,17 @@ const markMaterials = [
   new MeshStandardMaterial({ color: '#a6a6a6', roughness: 0.5, metalness: 0, fog: false }),
 ]
 
+function lacquer(roughness: number) {
+  return new MeshStandardMaterial({
+    color: '#161616',
+    roughness,
+    metalness: 0.55,
+    envMapIntensity: 1.6,
+  })
+}
+
 /**
- * Five finishes in the two colours. The matte ones only take light. The
+ * The finishes, all in the two colours. The matte ones only take light. The
  * satin one spreads a nearby light into a wide soft sheen, which is what
  * shows an orb passing. The polished ones mirror the room built in Studio
  * below, and any orb near them as a point of light.
@@ -189,14 +198,40 @@ const finishes: Record<PieceFinish, MeshStandardMaterial> = {
     metalness: 0.75,
     envMapIntensity: 1.4,
   }),
-  // Black lacquer: dark underneath, with a clear shine on top.
-  gloss: new MeshStandardMaterial({
-    color: '#161616',
-    roughness: 0.09,
-    metalness: 0.55,
-    envMapIntensity: 1.6,
-  }),
+  // Black lacquer: dark underneath, with a clear shine on top. The two
+  // softer ones are the same lacquer rubbed back a little, then a little more.
+  gloss: lacquer(0.09),
+  glossSoft: lacquer(0.24),
+  glossSofter: lacquer(0.4),
 }
+
+/**
+ * The lacquer mix, dealt so the duller pieces are spread through the
+ * pile: twelve in twenty fully polished, five a little duller, three
+ * duller again.
+ */
+const lacquers: PieceFinish[] = [
+  'gloss',
+  'gloss',
+  'glossSoft',
+  'gloss',
+  'glossSofter',
+  'gloss',
+  'gloss',
+  'glossSoft',
+  'gloss',
+  'gloss',
+  'glossSofter',
+  'gloss',
+  'glossSoft',
+  'gloss',
+  'gloss',
+  'glossSoft',
+  'gloss',
+  'glossSofter',
+  'gloss',
+  'glossSoft',
+]
 
 export default function Scene({ pointer, release, paused, onReady }: Props) {
   return (
@@ -714,7 +749,12 @@ function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: Re
 
   return specs.map((spec, index) => {
     const shape = tune.shape === 'mixed' ? spec.shape : tune.shape
-    const finish = tune.finish === 'mixed' ? spec.finish : tune.finish
+    const finish =
+      tune.finish === 'mixed'
+        ? spec.finish
+        : tune.finish === 'lacquer'
+          ? lacquers[index % lacquers.length]!
+          : tune.finish
     const { geometry, bounds } = pieces[shape]
     const scale = spec.scale * size
 

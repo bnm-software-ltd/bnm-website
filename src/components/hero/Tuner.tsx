@@ -27,8 +27,11 @@ const shapes: [Settings['shape'], string][] = [
 ]
 
 const finishes: [Settings['finish'], string][] = [
+  ['lacquer', 'Lacquer, three sheens'],
+  ['gloss', 'Lacquer, polished'],
+  ['glossSoft', 'Lacquer, duller'],
+  ['glossSofter', 'Lacquer, dullest'],
   ['mixed', 'Mixed'],
-  ['gloss', 'Black lacquer'],
   ['chrome', 'Chrome'],
   ['satin', 'Satin'],
   ['matteDark', 'Matte dark'],

@@ -219,7 +219,8 @@ export const pieces = {
 export type PieceShape = keyof typeof pieces
 
 /** How a piece is finished: flat and chalky, a soft sheen, or polished enough to mirror the room. */
-export type PieceFinish = 'matteLight' | 'matteDark' | 'chrome' | 'satin' | 'gloss'
+export type PieceFinish =
+  'matteLight' | 'matteDark' | 'chrome' | 'satin' | 'gloss' | 'glossSoft' | 'glossSofter'
 
 export type PieceSpec = {
   shape: PieceShape
