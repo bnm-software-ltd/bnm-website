@@ -1,0 +1,41 @@
+.footer {
+  padding: var(--space-xl) var(--gutter) var(--gutter);
+}
+
+.lead {
+  margin-bottom: var(--space-s);
+  color: var(--dim);
+  font-size: var(--step-1);
+}
+
+.email {
+  display: inline-block;
+  max-width: 100%;
+  font-size: clamp(1.5rem, 0.6rem + 4.6vw, 5.5rem);
+  font-weight: 600;
+  font-stretch: 112%;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.16em;
+  text-decoration-color: var(--dim);
+  transition: text-decoration-color 200ms ease-out;
+}
+
+.email:hover {
+  text-decoration-color: var(--fore);
+}
+
+.small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s) var(--space-l);
+  margin-top: var(--space-xl);
+  color: var(--dim);
+  font-size: var(--step--1);
+}
+
+.small > :first-child {
+  margin-right: auto;
+}

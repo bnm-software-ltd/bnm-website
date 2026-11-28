@@ -1,0 +1,37 @@
+.statement {
+  position: relative;
+  padding: clamp(13rem, 6rem + 22vw, 26rem) var(--gutter) clamp(11rem, 5rem + 18vw, 22rem);
+}
+
+.trace {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.trace path {
+  fill: none;
+  stroke: var(--fore);
+  stroke-width: clamp(0.25rem, 0.1rem + 0.5vw, 0.625rem);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.copy {
+  position: relative;
+  max-width: min(21ch, 100% - 2.5rem);
+  font-size: var(--step-2);
+  font-weight: 500;
+  line-height: 1.14;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+@media (min-width: 48rem) {
+  .copy {
+    max-width: min(24ch, 68%);
+  }
+}

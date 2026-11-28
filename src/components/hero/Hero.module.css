@@ -1,0 +1,98 @@
+.hero {
+  position: relative;
+  display: grid;
+  align-items: end;
+  height: 100svh;
+  min-height: 30rem;
+  overflow: clip;
+  /* Vertical swipes still scroll the page; sideways ones reach the scene. */
+  touch-action: pan-y;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+}
+
+/*
+ * The flat mark sits exactly where the 3D one will, at the same size, so
+ * the scene can fade in over it without anything jumping.
+ */
+.flat {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  height: min(37.2svh, 43.2vw);
+  translate: -50% -50%;
+  color: var(--fore);
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  background: var(--ground);
+  opacity: 0;
+  transition: opacity 700ms ease-out;
+}
+
+.scene[data-ready='true'] {
+  opacity: 1;
+}
+
+.foot {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-m);
+  padding: var(--gutter);
+  pointer-events: none;
+}
+
+.tagline {
+  font-size: var(--step-1);
+  font-weight: 500;
+  font-stretch: 112%;
+  line-height: 1.2;
+}
+
+.cue {
+  position: relative;
+  padding-right: 3.25rem;
+  color: var(--dim);
+  font-size: var(--step--1);
+}
+
+/* A short rule that keeps pointing down the page. */
+.cue::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 2.5rem;
+  height: 1px;
+  background: currentColor;
+  transform-origin: left;
+  animation: reach 2.6s ease-in-out infinite;
+}
+
+@keyframes reach {
+  0%,
+  100% {
+    transform: scaleX(0.35);
+  }
+
+  50% {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cue::after {
+    animation: none;
+  }
+
+  .scene {
+    transition: none;
+  }
+}
