@@ -5,19 +5,32 @@
 }
 
 html {
+  background: var(--ground);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
 
+/* Smooth scrolling takes over the wheel; these keep the browser out of its way. */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+html.lenis.lenis-stopped {
+  overflow: clip;
+}
+
 body {
   margin: 0;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--ground);
+  color: var(--fore);
   font-family: var(--font-sans);
   font-size: var(--step-0);
+  font-weight: 400;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  overflow-x: clip;
 }
 
 h1,
@@ -25,6 +38,7 @@ h2,
 h3,
 p {
   margin: 0;
+  font-weight: inherit;
 }
 
 a {
@@ -32,11 +46,11 @@ a {
 }
 
 :focus-visible {
-  outline: 0.1875rem solid var(--accent);
-  outline-offset: 0.1875rem;
+  outline: 0.125rem solid var(--fore);
+  outline-offset: 0.25rem;
 }
 
 ::selection {
-  background: var(--accent);
-  color: #13233a;
+  background: var(--fore);
+  color: var(--ground);
 }

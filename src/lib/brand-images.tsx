@@ -1,6 +1,7 @@
 import { ImageResponse } from 'next/og'
 
 import { loadDisplayFont } from '@/lib/display-font'
+import { markPath, markSize } from '@/lib/mark'
 import { palette } from '@/lib/palette'
 import { site } from '@/lib/site'
 
@@ -15,7 +16,19 @@ export const markSizes = { icon: 64, apple: 180 } as const
 export const shareSize = { width: 1200, height: 630 } as const
 export const shareAlt = `${site.name}. ${site.tagline}`
 
-/** The favicon and home-screen icon: the short name's first letter. */
+function MarkImage({ height }: { height: number }) {
+  return (
+    <svg
+      width={(height * markSize.width) / markSize.height}
+      height={height}
+      viewBox={`0 0 ${markSize.width} ${markSize.height}`}
+    >
+      <path d={markPath} fill={palette.fore} fillRule="evenodd" />
+    </svg>
+  )
+}
+
+/** The favicon and home-screen icon: the mark on charcoal. */
 export async function renderMark(size: number) {
   return new ImageResponse(
     <div
@@ -25,17 +38,12 @@ export async function renderMark(size: number) {
         height: '100%',
         alignItems: 'center',
         justifyContent: 'center',
-        background: palette.ink,
-        color: palette.paper,
-        fontFamily: 'Display',
-        fontSize: size * 0.8,
-        lineHeight: 1,
-        paddingBottom: size * 0.09,
+        background: palette.ground,
       }}
     >
-      {site.shortName.charAt(0).toLowerCase()}
+      <MarkImage height={size * 0.68} />
     </div>,
-    { width: size, height: size, fonts: [await loadDisplayFont()] },
+    { width: size, height: size },
   )
 }
 
@@ -50,24 +58,19 @@ export async function renderShareImage() {
         width: '100%',
         height: '100%',
         padding: 64,
-        background: palette.paper,
-        color: palette.ink,
+        background: palette.ground,
+        color: palette.fore,
         fontFamily: 'Display',
       }}
     >
       <div style={{ display: 'flex', fontSize: 34 }}>{site.name}</div>
-      <div
-        style={{
-          display: 'flex',
-          maxWidth: 1000,
-          fontSize: 132,
-          lineHeight: 0.92,
-          letterSpacing: -3,
-        }}
-      >
-        {site.tagline}
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 56 }}>
+        <MarkImage height={250} />
+        <div style={{ display: 'flex', maxWidth: 760, fontSize: 92, lineHeight: 1 }}>
+          {site.tagline}
+        </div>
       </div>
-      <div style={{ display: 'flex', fontSize: 34, color: palette.muted }}>{site.domain}</div>
+      <div style={{ display: 'flex', fontSize: 34, color: palette.dim }}>{site.domain}</div>
     </div>,
     { ...shareSize, fonts: [await loadDisplayFont()] },
   )

@@ -1,34 +1,33 @@
 /*
  * Design tokens. Names describe the role, never the brand.
- * Colours are mirrored in src/lib/palette.ts for generated images.
+ * Colours are mirrored in src/lib/palette.ts for generated images and
+ * the 3D scene.
  */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 
-  /* Colour: fog-grey paper, deep river-blue ink, one marmalade accent. */
-  --paper: #e8ecee;
-  --ink: #13233a;
-  --muted: #51627a;
-  --accent: #e8870e;
+  /* Colour: the charcoal and off-white of the logo, and nothing else. */
+  --ground: #1c1c1c;
+  --raised: #262626;
+  --fore: #dadada;
+  --dim: #9c9c9c;
 
-  /* Type */
-  --font-sans: var(--font-archivo), 'Helvetica Neue', Arial, sans-serif;
+  /* Type: one variable family, with weight and width axes. */
+  --font-sans: var(--font-saira), 'Helvetica Neue', Arial, sans-serif;
   --step--1: clamp(0.8125rem, 0.78rem + 0.15vw, 0.9375rem);
   --step-0: clamp(1rem, 0.95rem + 0.25vw, 1.125rem);
   --step-1: clamp(1.125rem, 1.02rem + 0.5vw, 1.5rem);
+  --step-2: clamp(1.75rem, 1.1rem + 3vw, 4.25rem);
+  --step-3: clamp(2.5rem, 1.2rem + 6.2vw, 7.5rem);
 
   /* Space */
   --gutter: clamp(1.25rem, 4vw, 3.5rem);
   --space-s: clamp(0.5rem, 0.4rem + 0.5vw, 1rem);
   --space-m: clamp(1rem, 0.8rem + 1vw, 2rem);
   --space-l: clamp(2rem, 1.4rem + 3vw, 4.5rem);
-}
+  --space-xl: clamp(5rem, 3rem + 10vw, 12rem);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #0f1b2d;
-    --ink: #e8ecee;
-    --muted: #9aa8b8;
-  }
+  /* The cut corner the logo has at its top left and bottom right. */
+  --chamfer: clamp(0.875rem, 2.2vw, 2rem);
 }

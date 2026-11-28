@@ -9,14 +9,13 @@ import { site } from '@/lib/site'
 import '@/styles/tokens.css'
 import '@/styles/base.css'
 
-// One variable family with weight and width axes. The width axis is what
-// the opening headline animates along.
-const archivo = localFont({
-  src: '../fonts/archivo-variable-latin.woff2',
-  variable: '--font-archivo',
+// One variable family with weight and width axes.
+const saira = localFont({
+  src: '../fonts/saira-variable-latin.woff2',
+  variable: '--font-saira',
   display: 'swap',
   weight: '100 900',
-  declarations: [{ prop: 'font-stretch', value: '62% 125%' }],
+  declarations: [{ prop: 'font-stretch', value: '50% 125%' }],
 })
 
 const title = `${site.name}. ${site.tagline}`
@@ -48,11 +47,8 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  colorScheme: 'light dark',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: palette.paper },
-    { media: '(prefers-color-scheme: dark)', color: palette.night },
-  ],
+  colorScheme: 'dark',
+  themeColor: palette.ground,
 }
 
 const organisation = {
@@ -73,7 +69,7 @@ const organisation = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en-GB" className={archivo.variable}>
+    <html lang="en-GB" className={saira.variable}>
       <body>
         {children}
         <script

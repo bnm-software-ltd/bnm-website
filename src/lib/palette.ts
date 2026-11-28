@@ -1,12 +1,11 @@
 /**
  * The palette as plain values, for places CSS custom properties cannot
- * reach: generated icons, share images and the browser theme colour.
- * Keep in step with src/styles/tokens.css.
+ * reach: generated icons, share images, the browser theme colour and the
+ * 3D scene. Keep in step with src/styles/tokens.css.
  */
 export const palette = {
-  paper: '#e8ecee',
-  ink: '#13233a',
-  muted: '#51627a',
-  accent: '#e8870e',
-  night: '#0f1b2d',
+  ground: '#1c1c1c',
+  raised: '#262626',
+  fore: '#dadada',
+  dim: '#9c9c9c',
 } as const
