@@ -1,0 +1,7 @@
+.next
+out
+.wrangler
+node_modules
+pnpm-lock.yaml
+next-env.d.ts
+src/fonts

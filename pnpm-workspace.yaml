@@ -1,0 +1,9 @@
+# Which dependencies may run install scripts. esbuild and workerd are
+# needed by wrangler; the other two are optional native helpers Next.js
+# works without.
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
