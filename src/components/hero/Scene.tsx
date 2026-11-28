@@ -95,7 +95,7 @@ const BURST_REACH = 8.5
 const BURST_FORCE = 15
 
 /** How hard a click knocks the mark round, and the spring that brings it back. */
-const KNOCK = 2.7
+const KNOCK = 1.5
 const KNOCK_SPRING = 38
 const KNOCK_DRAG = 5
 
@@ -517,8 +517,9 @@ function Mood({ pointer }: { pointer: RefObject<Pointer> }) {
 
 /**
  * The mark: hung in the middle with its face turned up and to the left,
- * and swinging a little further towards the pointer. A click knocks it
- * round, away from where the click landed, and it rocks back to rest.
+ * and swinging a little further towards the pointer. A click knocks it a
+ * little further the same way, up and to the left, wherever the click
+ * landed, and it rocks back to rest.
  */
 function Logo({ pointer }: { pointer: RefObject<Pointer> }) {
   const group = useRef<Group>(null)
@@ -527,7 +528,7 @@ function Logo({ pointer }: { pointer: RefObject<Pointer> }) {
   /** How far it leans towards the pointer. */
   const lean = useRef({ x: 0, y: 0 })
   /** How far a click has knocked it off its rest, and how fast it is still turning. */
-  const knock = useRef({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 })
+  const knock = useRef({ x: 0, y: 0, vx: 0, vy: 0 })
 
   useFrame((_, delta) => {
     const mark = group.current
@@ -541,24 +542,15 @@ function Logo({ pointer }: { pointer: RefObject<Pointer> }) {
     if (current.presses !== handled.current) {
       handled.current = current.presses
 
-      // The side that was clicked goes back, the far side comes forward.
-      const distance = Math.hypot(current.x, current.y)
-      const dx = distance > 0.05 ? current.x / distance : 0.8
-      const dy = distance > 0.05 ? current.y / distance : 0.6
-      // A click right on the mark knocks it hardest. One at the edge still moves it.
-      const force = KNOCK * (1 - Math.min(distance, 1) * 0.5)
-
-      turn.vy += dx * force
-      turn.vx -= dy * force
-      turn.vz -= dx * force * 0.3
+      // Always the same way: the face tips further up and further left.
+      turn.vx -= KNOCK
+      turn.vy -= KNOCK
     }
 
     turn.vx += (-turn.x * KNOCK_SPRING - turn.vx * KNOCK_DRAG) * step
     turn.vy += (-turn.y * KNOCK_SPRING - turn.vy * KNOCK_DRAG) * step
-    turn.vz += (-turn.z * KNOCK_SPRING - turn.vz * KNOCK_DRAG) * step
     turn.x += turn.vx * step
     turn.y += turn.vy * step
-    turn.z += turn.vz * step
 
     const ease = 1 - Math.exp(-step * 3)
     lean.current.y = MathUtils.lerp(lean.current.y, current.active ? current.x * 0.13 : 0, ease)
@@ -567,7 +559,7 @@ function Logo({ pointer }: { pointer: RefObject<Pointer> }) {
     mark.rotation.set(
       MARK_TILT.x + lean.current.x + turn.x,
       MARK_TILT.y + lean.current.y + turn.y,
-      turn.z,
+      0,
     )
     mark.position.y = Math.sin(clock.current * 0.7) * 0.035
   })
