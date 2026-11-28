@@ -47,6 +47,7 @@ import {
   pieces,
   pieceSpecs,
   PIECES_MAX,
+  seeded,
   type PieceBounds,
   type PieceFinish,
 } from './geometry'
@@ -92,6 +93,11 @@ const POINTER_SWEEP_LIMIT = 26
 
 const BURST_REACH = 8.5
 const BURST_FORCE = 15
+
+/** How hard a click knocks the mark round, and the spring that brings it back. */
+const KNOCK = 2.7
+const KNOCK_SPRING = 38
+const KNOCK_DRAG = 5
 
 const ORB_LIGHT = 30
 const ORB_REACH = 8
@@ -221,6 +227,7 @@ export default function Scene({ pointer, release, paused, onReady }: Props) {
       <Studio />
       <Lighting pointer={pointer} />
       <Mood pointer={pointer} />
+      <Backdrop pointer={pointer} />
       <Logo pointer={pointer} />
       <Suspense fallback={null}>
         <Physics gravity={[0, 0, 0]} paused={paused}>
@@ -510,24 +517,58 @@ function Mood({ pointer }: { pointer: RefObject<Pointer> }) {
 
 /**
  * The mark: hung in the middle with its face turned up and to the left,
- * and swinging a little further towards the pointer.
+ * and swinging a little further towards the pointer. A click knocks it
+ * round, away from where the click landed, and it rocks back to rest.
  */
 function Logo({ pointer }: { pointer: RefObject<Pointer> }) {
   const group = useRef<Group>(null)
   const clock = useRef(0)
+  const handled = useRef(0)
+  /** How far it leans towards the pointer. */
+  const lean = useRef({ x: 0, y: 0 })
+  /** How far a click has knocked it off its rest, and how fast it is still turning. */
+  const knock = useRef({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 })
 
   useFrame((_, delta) => {
     const mark = group.current
     if (!mark) return
 
-    clock.current += delta
+    const step = Math.min(delta, 1 / 30)
+    clock.current += step
     const { current } = pointer
-    const ease = 1 - Math.exp(-delta * 3)
-    const turnY = MARK_TILT.y + (current.active ? current.x * 0.13 : 0)
-    const turnX = MARK_TILT.x + (current.active ? -current.y * 0.1 : 0)
+    const turn = knock.current
 
-    mark.rotation.y = MathUtils.lerp(mark.rotation.y, turnY, ease)
-    mark.rotation.x = MathUtils.lerp(mark.rotation.x, turnX, ease)
+    if (current.presses !== handled.current) {
+      handled.current = current.presses
+
+      // The side that was clicked goes back, the far side comes forward.
+      const distance = Math.hypot(current.x, current.y)
+      const dx = distance > 0.05 ? current.x / distance : 0.8
+      const dy = distance > 0.05 ? current.y / distance : 0.6
+      // A click right on the mark knocks it hardest. One at the edge still moves it.
+      const force = KNOCK * (1 - Math.min(distance, 1) * 0.5)
+
+      turn.vy += dx * force
+      turn.vx -= dy * force
+      turn.vz -= dx * force * 0.3
+    }
+
+    turn.vx += (-turn.x * KNOCK_SPRING - turn.vx * KNOCK_DRAG) * step
+    turn.vy += (-turn.y * KNOCK_SPRING - turn.vy * KNOCK_DRAG) * step
+    turn.vz += (-turn.z * KNOCK_SPRING - turn.vz * KNOCK_DRAG) * step
+    turn.x += turn.vx * step
+    turn.y += turn.vy * step
+    turn.z += turn.vz * step
+
+    const ease = 1 - Math.exp(-step * 3)
+    lean.current.y = MathUtils.lerp(lean.current.y, current.active ? current.x * 0.13 : 0, ease)
+    lean.current.x = MathUtils.lerp(lean.current.x, current.active ? -current.y * 0.1 : 0, ease)
+
+    mark.rotation.set(
+      MARK_TILT.x + lean.current.x + turn.x,
+      MARK_TILT.y + lean.current.y + turn.y,
+      turn.z,
+    )
     mark.position.y = Math.sin(clock.current * 0.7) * 0.035
   })
 
@@ -952,6 +993,112 @@ function Orbs({ pointer }: { pointer: RefObject<Pointer> }) {
       </RigidBody>
     )
   })
+}
+
+type Mote = {
+  /** Where it sits across the view, -1 to 1 each way. */
+  at: [number, number]
+  /** How far behind the mark's plane. */
+  depth: number
+  size: number
+  colour: 0 | 1
+  phase: number
+}
+
+const motes: Mote[] = (() => {
+  const random = seeded(29)
+
+  return Array.from({ length: 22 }, (_, index) => ({
+    at: [random() * 2 - 1, random() * 2 - 1],
+    // More of them near than far.
+    depth: 3.5 + random() * random() * 13,
+    size: 0.75 + random() * 1.5,
+    colour: index % 2 === 0 ? 0 : 1,
+    phase: random() * Math.PI * 2,
+  }))
+})()
+
+const moteLooks = motes.map(
+  (mote) => new SpriteMaterial({ ...glowing, color: moods[0]![mote.colour] }),
+)
+const moteState = motes.map(() => ({ x: 0, y: 0, vx: 0, vy: 0 }))
+
+/**
+ * Lights hanging well behind the pile. They light nothing and touch
+ * nothing. They are there for depth: the further back one is, the less
+ * it moves as the view shifts or a click goes off, so the scene reads as
+ * deep.
+ */
+function Backdrop({ pointer }: { pointer: RefObject<Pointer> }) {
+  const aspect = useThree((state) => state.size.width / state.size.height)
+  const count = pieceSize(aspect) < 1 ? 12 : motes.length
+
+  const sprites = useRef<(Sprite | null)[]>([])
+  const clock = useRef(0)
+  const handled = useRef(0)
+
+  useFrame(({ camera, size }, delta) => {
+    const step = Math.min(delta, 1 / 30)
+    clock.current += step
+    const time = clock.current
+
+    const view = frame(size.width / size.height)
+    const burst = pointer.current.presses !== handled.current
+    if (burst) handled.current = pointer.current.presses
+
+    for (let index = 0; index < count; index += 1) {
+      const mote = motes[index]!
+      const look = moteLooks[index]!
+      const drift = moteState[index]!
+      const sprite = sprites.current[index]
+      if (!sprite) continue
+
+      // The view widens with distance, so a far mote needs to sit further out to fill it.
+      const widening = (camera.position.z + mote.depth) / camera.position.z
+      const homeX = mote.at[0] * (view.width / 2) * widening * 1.1
+      const homeY = mote.at[1] * (view.height / 2) * widening * 1.1
+      const nearness = 1 / (1 + mote.depth * 0.22)
+
+      if (burst) {
+        // Pushed away from the click, as it appears from the camera. Near ones go further.
+        const px = (homeX + drift.x) / widening - field.x
+        const py = (homeY + drift.y) / widening - field.y
+        const apart = Math.hypot(px, py) || 1
+        const kick = 7 * nearness * Math.max(0.25, 1 - apart / 14)
+        drift.vx += (px / apart) * kick
+        drift.vy += (py / apart) * kick
+      }
+
+      drift.vx += (-drift.x * 3 - drift.vx * 2.2) * step
+      drift.vy += (-drift.y * 3 - drift.vy * 2.2) * step
+      drift.x += drift.vx * step
+      drift.y += drift.vy * step
+
+      sprite.position.set(
+        homeX + drift.x + Math.sin(time * 0.11 + mote.phase) * 0.6,
+        homeY + drift.y + Math.cos(time * 0.09 + mote.phase * 1.3) * 0.45,
+        -mote.depth,
+      )
+
+      const twinkle = 0.78 + Math.sin(time * 0.9 + mote.phase * 2) * 0.22
+      sprite.scale.setScalar(mote.size * (1 + mood.flare * 0.3))
+      look.color.copy(mood.colours[mote.colour])
+      // Fainter with distance, the way lights are through haze.
+      look.opacity = Math.min(1, (0.25 + nearness * 0.9) * twinkle * (1 + mood.flare * 0.5))
+    }
+  })
+
+  return motes.slice(0, count).map((mote, index) => (
+    <sprite
+      key={index}
+      ref={(sprite) => {
+        sprites.current[index] = sprite
+      }}
+      material={moteLooks[index]}
+      position={[0, 0, -mote.depth]}
+      scale={mote.size}
+    />
+  ))
 }
 
 /** Tells the page once the first frames are on screen. */

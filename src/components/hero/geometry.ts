@@ -230,7 +230,7 @@ export type PieceSpec = {
 }
 
 /** A small seeded generator, so the scene opens the same way every time. */
-function seeded(seed: number) {
+export function seeded(seed: number) {
   let state = seed
   return () => {
     state = (state + 0x6d2b79f5) | 0
