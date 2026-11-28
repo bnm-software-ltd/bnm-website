@@ -1,10 +1,8 @@
 import {
-  CapsuleGeometry,
   Euler,
   ExtrudeGeometry,
   Path,
   Shape,
-  SphereGeometry,
   TorusGeometry,
   Vector3,
   type BufferGeometry,
@@ -27,7 +25,7 @@ import {
 /**
  * The shapes in the scene: the mark itself and the loose pieces round it.
  * Half the pieces are cut from the logo, the shapes you would have left
- * over after cutting it out of a sheet. The other half are round, because
+ * over after cutting it out of a sheet. The other half are rounded, because
  * a curved surface mirrors the whole room where a flat one shows a single
  * tone.
  */
@@ -169,8 +167,6 @@ function disc(radius: number, depth: number, rim: number) {
 /** What physics treats a piece as. Simple solids are far cheaper than a hull. */
 export type PieceBounds =
   | { kind: 'hull' }
-  | { kind: 'ball'; radius: number }
-  | { kind: 'capsule'; halfLength: number; radius: number }
   /** A cylinder whose axis runs front to back. */
   | { kind: 'cylinder'; halfDepth: number; radius: number }
 
@@ -206,11 +202,10 @@ export const pieces = {
   ),
 
   // Round.
-  ball: { geometry: new SphereGeometry(1.05, 64, 40), bounds: { kind: 'ball', radius: 1.05 } },
-  pill: {
-    geometry: new CapsuleGeometry(0.62, 1.9, 16, 48),
-    bounds: { kind: 'capsule', halfLength: 0.95, radius: 0.62 },
-  },
+  // A block of the same leaning section with every edge worn right down.
+  pebble: hull(solid(leaning(1.6, 1.6), { depth: 1.6, radius: 0.52, bevel: 0.52, edgeSteps: 12 })),
+  // A long bar of it, worn the same way. End on, it is a soft square, not a circle.
+  baton: hull(solid(leaning(0.98, 2.9), { depth: 0.98, radius: 0.4, bevel: 0.4, edgeSteps: 10 })),
   ring: {
     geometry: new TorusGeometry(1.05, 0.45, 32, 96),
     bounds: { kind: 'cylinder', halfDepth: 0.45, radius: 1.5 },
@@ -252,49 +247,49 @@ function seeded(seed: number) {
 const dealt: [PieceShape, PieceFinish][] = [
   ['ring', 'chrome'],
   ['slab', 'matteDark'],
-  ['ball', 'gloss'],
+  ['pebble', 'gloss'],
   ['block', 'satin'],
-  ['pill', 'matteLight'],
+  ['baton', 'matteLight'],
   ['tile', 'gloss'],
   ['puck', 'satin'],
   ['wedge', 'matteDark'],
-  ['ball', 'chrome'],
+  ['puck', 'chrome'],
   ['offcut', 'matteDark'],
-  ['pill', 'gloss'],
+  ['baton', 'gloss'],
   ['block', 'matteLight'],
   ['ring', 'satin'],
   ['slab', 'chrome'],
   ['puck', 'matteDark'],
   ['post', 'gloss'],
-  ['ball', 'satin'],
+  ['pebble', 'satin'],
   ['tile', 'matteDark'],
-  ['pill', 'chrome'],
+  ['baton', 'chrome'],
   ['block', 'gloss'],
   ['ring', 'gloss'],
   ['wedge', 'satin'],
   ['puck', 'chrome'],
   ['slab', 'matteDark'],
-  ['ball', 'matteLight'],
+  ['ring', 'matteLight'],
   ['offcut', 'satin'],
-  ['pill', 'matteDark'],
+  ['baton', 'matteDark'],
   ['block', 'chrome'],
   ['puck', 'gloss'],
   ['tile', 'matteLight'],
-  ['ball', 'gloss'],
+  ['pebble', 'gloss'],
   ['slab', 'satin'],
   ['ring', 'matteDark'],
   ['wedge', 'chrome'],
-  ['pill', 'satin'],
+  ['baton', 'satin'],
   ['block', 'matteDark'],
-  ['ball', 'chrome'],
+  ['baton', 'chrome'],
   ['tile', 'gloss'],
   ['puck', 'matteDark'],
   ['slab', 'gloss'],
   ['ring', 'chrome'],
   ['block', 'satin'],
-  ['ball', 'matteDark'],
+  ['pebble', 'matteDark'],
   ['offcut', 'gloss'],
-  ['pill', 'matteLight'],
+  ['baton', 'matteLight'],
   ['wedge', 'matteDark'],
 ]
 

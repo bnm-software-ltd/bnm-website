@@ -32,7 +32,8 @@ also works without it, and no content is hidden behind an interaction.
 and the physics engine stay out of the first download. Keep it that way. The page has to read
 properly with the flat logo alone.
 
-**Design.** Dark and cinematic. Two colours only, the charcoal and off-white of the logo. Shapes
+**Design.** Dark and cinematic. Everything drawn is in two colours, the charcoal and off-white of
+the logo. The only other colour is light: the lamps in the 3D scene. Shapes
 come from the logo: its lean, its cut corners, its counter. No gradients, glows, glass panels,
 grids of icon cards, uniform rounded cards with soft shadows, labels in capitals above headings,
 or arrows on links.

@@ -3,7 +3,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import {
   BallCollider,
-  CapsuleCollider,
   ConvexHullCollider,
   CylinderCollider,
   Physics,
@@ -29,6 +28,7 @@ import {
   SphereGeometry,
   SpriteMaterial,
   Vector3,
+  type DirectionalLight,
   type Fog,
   type Group,
   type PerspectiveCamera,
@@ -91,10 +91,24 @@ const POINTER_SWEEP_LIMIT = 26
 const BURST_REACH = 8.5
 const BURST_FORCE = 15
 
-const ORB_LIGHT = 24
-const ORB_REACH = 10
-const ORB_SPRING = 3.2
-const ORB_DRAG = 2.4
+const ORB_LIGHT = 30
+const ORB_REACH = 8
+/** How hard an orb is drawn towards the spot it is wandering to. */
+const ORB_SPRING = 5
+/** Kept clear of surfaces by this much, so its glow is never cut off by one. */
+const ORB_MARGIN = 0.14
+
+/**
+ * The colour in the scene comes from its lights, never from the objects.
+ * Each pair is two lights that sit well together. A click moves on to the
+ * next pair.
+ */
+const moods: [string, string][] = [
+  ['#ff6a2b', '#ff2e7e'],
+  ['#2ee6ff', '#6f5bff'],
+  ['#c8ff3d', '#19e0a6'],
+  ['#ffd23d', '#ff4d4d'],
+]
 
 /** The width and height of what the camera sees at the mark's depth. */
 function frame(aspect: number) {
@@ -134,13 +148,24 @@ function pieceCount(aspect: number) {
   return MathUtils.clamp(Math.round((Math.PI * x * y * 0.42) / (size * size)), 16, most)
 }
 
-const markMaterial = new MeshStandardMaterial({
-  color: palette.fore,
-  roughness: 0.5,
-  metalness: 0,
-  // The haze that sinks the pieces into the dark leaves the mark alone.
-  fog: false,
-})
+/**
+ * The mark is drawn with two materials. Its face gives off its own
+ * off-white and takes no light at all, so it is the logo's colour exactly,
+ * whatever colour the lamps are. Its edges are plain and take whatever
+ * light falls on them, which is where the colour shows.
+ */
+const markMaterials = [
+  new MeshStandardMaterial({
+    color: '#000000',
+    roughness: 1,
+    metalness: 0,
+    emissive: palette.fore,
+    emissiveIntensity: 1,
+    // The haze that sinks the pieces into the dark leaves the mark alone.
+    fog: false,
+  }),
+  new MeshStandardMaterial({ color: '#a6a6a6', roughness: 0.5, metalness: 0, fog: false }),
+]
 
 /**
  * Five finishes in the two colours. The matte ones only take light. The
@@ -193,8 +218,8 @@ export default function Scene({ pointer, release, paused, onReady }: Props) {
       <Framing pointer={pointer} />
       <Studio />
       <Lighting pointer={pointer} />
+      <Mood pointer={pointer} />
       <Logo pointer={pointer} />
-      <Orbs pointer={pointer} />
       <Suspense fallback={null}>
         <Physics gravity={[0, 0, 0]} paused={paused}>
           <RigidBody type="fixed" colliders={false}>
@@ -204,6 +229,7 @@ export default function Scene({ pointer, release, paused, onReady }: Props) {
           </RigidBody>
           <PointerBody pointer={pointer} />
           <Pieces pointer={pointer} release={release} />
+          <Orbs pointer={pointer} />
         </Physics>
       </Suspense>
       <Ready onReady={onReady} />
@@ -419,18 +445,63 @@ function Lighting({ pointer }: { pointer: RefObject<Pointer> }) {
         position={[-6, 8, 11]}
         angle={0.2}
         penumbra={1}
-        intensity={900}
+        intensity={620}
         castShadow
         shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0003}
         shadow-normalBias={0.06}
         shadow-radius={3}
       />
-      {/* Just enough from the front and from behind to give the dark shapes an outline. */}
-      <directionalLight position={[-5, 6, 9]} intensity={0.16} />
-      <directionalLight position={[7, -3, -5]} intensity={0.4} />
+      {/* Just enough from the front to give the dark shapes a face. */}
+      <directionalLight position={[-5, 6, 9]} intensity={0.14} />
       {/* A small light carried by the pointer, so what you touch lights up. */}
       <pointLight ref={torch} position={[0, 0, 3]} intensity={0} distance={11} decay={1.5} />
+    </>
+  )
+}
+
+const moodColours = moods.map(([first, second]) => [new Color(first), new Color(second)] as const)
+
+/**
+ * The colours in play right now, eased from one pair to the next, and a
+ * flare that jumps to 1 on a click and dies away.
+ */
+const mood = {
+  colours: [moodColours[0]![0].clone(), moodColours[0]![1].clone()] as const,
+  flare: 0,
+}
+
+/**
+ * Changes the colours on a click, and washes the whole pile from behind
+ * with the two of them, one from each side, so every dark shape has a
+ * coloured edge.
+ */
+function Mood({ pointer }: { pointer: RefObject<Pointer> }) {
+  const left = useRef<DirectionalLight>(null)
+  const right = useRef<DirectionalLight>(null)
+  const handled = useRef(0)
+
+  useFrame((_, delta) => {
+    const { presses } = pointer.current
+    if (presses !== handled.current) {
+      handled.current = presses
+      mood.flare = 1
+    }
+
+    const target = moodColours[presses % moodColours.length]!
+    const ease = 1 - Math.exp(-delta * 4)
+    mood.colours[0].lerp(target[0], ease)
+    mood.colours[1].lerp(target[1], ease)
+    mood.flare *= Math.exp(-delta * 2.4)
+
+    left.current?.color.copy(mood.colours[0])
+    right.current?.color.copy(mood.colours[1])
+  })
+
+  return (
+    <>
+      <directionalLight ref={left} position={[-9, 3, -4]} intensity={0.5} />
+      <directionalLight ref={right} position={[9, -3, -4]} intensity={0.5} />
     </>
   )
 }
@@ -461,7 +532,7 @@ function Logo({ pointer }: { pointer: RefObject<Pointer> }) {
   return (
     <group ref={group} rotation={[MARK_TILT.x, MARK_TILT.y, 0]}>
       {/* The mark casts shadows but takes none, so its face stays clean. */}
-      <mesh geometry={markGeometry} material={markMaterial} castShadow />
+      <mesh geometry={markGeometry} material={markMaterials} castShadow />
     </group>
   )
 }
@@ -614,23 +685,16 @@ function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: Re
   })
 }
 
-/** The simple solid physics uses for a round piece. Cut pieces get a hull from their mesh. */
+/** The simple solid physics uses for a ring or a disc. Every other piece gets a hull from its mesh. */
 function Bounds({ bounds, scale }: { bounds: PieceBounds; scale: number }) {
-  switch (bounds.kind) {
-    case 'ball':
-      return <BallCollider args={[bounds.radius * scale]} />
-    case 'capsule':
-      return <CapsuleCollider args={[bounds.halfLength * scale, bounds.radius * scale]} />
-    case 'cylinder':
-      return (
-        <CylinderCollider
-          args={[bounds.halfDepth * scale, bounds.radius * scale]}
-          rotation={[Math.PI / 2, 0, 0]}
-        />
-      )
-    case 'hull':
-      return null
-  }
+  if (bounds.kind === 'hull') return null
+
+  return (
+    <CylinderCollider
+      args={[bounds.halfDepth * scale, bounds.radius * scale]}
+      rotation={[Math.PI / 2, 0, 0]}
+    />
+  )
 }
 
 type OrbSpec = {
@@ -644,79 +708,74 @@ type OrbSpec = {
   depth: number
   size: number
   power: number
+  /** Which of the two colours in play it takes. */
+  colour: 0 | 1
 }
 
-// Three ride in front of the pile. The other two travel through it, so
-// they slip behind pieces and come out again, lighting the gaps from inside.
 const orbSpecs: OrbSpec[] = [
   {
-    home: [-0.48, 0.28],
+    home: [-0.46, 0.26],
     roam: [0.4, 0.3],
     pace: [0.13, 0.19],
     phase: 0.4,
-    depth: 2.3,
-    size: 0.15,
+    depth: 1.2,
+    size: 0.13,
     power: 1,
+    colour: 0,
   },
   {
-    home: [0.5, -0.3],
+    home: [0.48, -0.28],
     roam: [0.36, 0.32],
     pace: [0.11, 0.16],
     phase: 2.1,
-    depth: 2,
-    size: 0.19,
+    depth: 0.9,
+    size: 0.16,
     power: 1.2,
+    colour: 1,
   },
   {
     home: [0.05, 0.1],
-    roam: [0.66, 0.46],
+    roam: [0.62, 0.44],
     pace: [0.07, 0.1],
     phase: 4,
-    depth: 0.6,
-    size: 0.22,
-    power: 1.5,
+    depth: 0.5,
+    size: 0.18,
+    power: 1.4,
+    colour: 0,
   },
   {
-    home: [0.42, 0.44],
+    home: [0.4, 0.42],
     roam: [0.4, 0.28],
     pace: [0.15, 0.12],
     phase: 5.3,
-    depth: 2.6,
-    size: 0.11,
+    depth: 1.4,
+    size: 0.1,
     power: 0.8,
+    colour: 1,
   },
   {
-    home: [-0.44, -0.4],
+    home: [-0.42, -0.4],
     roam: [0.44, 0.3],
     pace: [0.09, 0.14],
     phase: 1.2,
-    depth: 0.9,
-    size: 0.17,
+    depth: 0.7,
+    size: 0.15,
     power: 1.1,
+    colour: 1,
   },
 ]
 
-const orbState = orbSpecs.map(() => ({
-  position: new Vector3(),
-  velocity: new Vector3(),
-  placed: false,
-}))
-
-const orbGeometry = new SphereGeometry(1, 24, 16)
-const orbMaterial = new MeshBasicMaterial({ color: '#ffffff', toneMapped: false, fog: false })
-const orbTarget = new Vector3()
-
-/** A soft round glow, drawn once and laid over each orb. */
-function drawHalo() {
+/** A soft round glow, drawn once and used for every orb. */
+function drawGlow() {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 128
   const context = canvas.getContext('2d')
   if (context) {
     const glow = context.createRadialGradient(64, 64, 0, 64, 64, 64)
     glow.addColorStop(0, 'rgba(255, 255, 255, 1)')
-    glow.addColorStop(0.14, 'rgba(255, 255, 255, 0.95)')
-    glow.addColorStop(0.2, 'rgba(255, 255, 255, 0.5)')
-    glow.addColorStop(0.42, 'rgba(255, 255, 255, 0.13)')
+    glow.addColorStop(0.1, 'rgba(255, 255, 255, 0.8)')
+    glow.addColorStop(0.25, 'rgba(255, 255, 255, 0.32)')
+    glow.addColorStop(0.55, 'rgba(255, 255, 255, 0.08)')
     glow.addColorStop(1, 'rgba(255, 255, 255, 0)')
     context.fillStyle = glow
     context.fillRect(0, 0, 128, 128)
@@ -724,43 +783,53 @@ function drawHalo() {
   return new CanvasTexture(canvas)
 }
 
+// This file only ever loads in a browser, but nothing breaks if it does not.
+const glowTexture = typeof document === 'undefined' ? null : drawGlow()
+
+const glowing = {
+  map: glowTexture,
+  blending: AdditiveBlending,
+  transparent: true,
+  depthWrite: false,
+  toneMapped: false,
+  fog: false,
+} as const
+
 /**
- * Small glowing orbs that wander through the scene. Each carries a light,
- * so the dark pieces come and go as one drifts past. They shy away from
- * the pointer and scatter on a click, the same as everything else.
+ * What each orb is drawn with: a bright core, a glow round it, and a wide
+ * faint haze. The haze ignores whatever is in front of it, the way light
+ * hanging in the air does, so an orb tucked behind a piece still shows.
+ */
+const orbLooks = orbSpecs.map((spec) => {
+  const colour = moods[0]![spec.colour]
+  return {
+    core: new MeshBasicMaterial({ color: colour, toneMapped: false, fog: false }),
+    glow: new SpriteMaterial({ ...glowing, color: colour }),
+    haze: new SpriteMaterial({ ...glowing, color: colour, depthTest: false, opacity: 0.32 }),
+  }
+})
+
+const orbGeometry = new SphereGeometry(1, 24, 16)
+const orbTarget = new Vector3()
+const white = new Color('#ffffff')
+
+/**
+ * Small coloured lights that find their way through the pile. They are
+ * solid, so they slip between the pieces and never through them, and each
+ * one lights whatever it is passing. They shy from the pointer, scatter on
+ * a click and flare as the colours change.
  */
 function Orbs({ pointer }: { pointer: RefObject<Pointer> }) {
   const aspect = useThree((state) => state.size.width / state.size.height)
   // Every light costs a little on every pixel, so phones get three.
   const count = pieceSize(aspect) < 1 ? 3 : orbSpecs.length
 
-  const groups = useRef<(Group | null)[]>([])
+  const bodies = useRef<(RapierRigidBody | null)[]>([])
   const lights = useRef<(PointLight | null)[]>([])
-  const halos = useRef<(Sprite | null)[]>([])
+  const glows = useRef<(Sprite | null)[]>([])
+  const hazes = useRef<(Sprite | null)[]>([])
   const clock = useRef(0)
   const handled = useRef(0)
-
-  const halo = useMemo(
-    () =>
-      new SpriteMaterial({
-        map: drawHalo(),
-        color: palette.fore,
-        blending: AdditiveBlending,
-        transparent: true,
-        depthWrite: false,
-        toneMapped: false,
-        fog: false,
-      }),
-    [],
-  )
-
-  useEffect(
-    () => () => {
-      halo.map?.dispose()
-      halo.dispose()
-    },
-    [halo],
-  )
 
   useFrame(({ size }, delta) => {
     const step = Math.min(delta, 1 / 30)
@@ -774,73 +843,103 @@ function Orbs({ pointer }: { pointer: RefObject<Pointer> }) {
 
     for (let index = 0; index < count; index += 1) {
       const spec = orbSpecs[index]!
-      const orb = orbState[index]!
-      const { position, velocity } = orb
+      const look = orbLooks[index]!
+      const body = bodies.current[index]
+      if (!body) continue
+
+      const mass = body.mass()
+      const { x, y, z } = body.translation()
 
       orbTarget.set(
         reachX * (spec.home[0] + spec.roam[0] * Math.sin(time * spec.pace[0] + spec.phase)),
         reachY * (spec.home[1] + spec.roam[1] * Math.cos(time * spec.pace[1] + spec.phase * 1.7)),
-        spec.depth + Math.sin(time * 0.4 + spec.phase) * 0.35,
+        spec.depth + Math.sin(time * 0.4 + spec.phase) * 0.25,
       )
-      if (!orb.placed) {
-        position.copy(orbTarget)
-        orb.placed = true
-      }
 
-      const px = position.x - field.x
-      const py = position.y - field.y
+      const px = x - field.x
+      const py = y - field.y
       const apart = Math.hypot(px, py) || 1
 
       if (burst && apart < BURST_REACH) {
-        const kick = (1 - apart / BURST_REACH) * BURST_FORCE * 0.7
-        velocity.x += (px / apart) * kick
-        velocity.y += (py / apart) * kick
+        const kick = (1 - apart / BURST_REACH) * BURST_FORCE * 0.6 * mass
+        impulse.set((px / apart) * kick, (py / apart) * kick, 0)
+        body.applyImpulse(impulse, true)
       }
 
-      // Drawn back to wherever it is wandering to, and pushed off by the pointer.
+      // Drawn on to wherever it is wandering to, and pushed off by the pointer.
       const pressure = shove(apart) * 0.8
-      velocity.x += ((orbTarget.x - position.x) * ORB_SPRING + (px / apart) * pressure) * step
-      velocity.y += ((orbTarget.y - position.y) * ORB_SPRING + (py / apart) * pressure) * step
-      velocity.z += (orbTarget.z - position.z) * ORB_SPRING * step
-      velocity.multiplyScalar(Math.exp(-ORB_DRAG * step))
-      position.addScaledVector(velocity, step)
+      impulse.set(
+        (orbTarget.x - x) * ORB_SPRING + (px / apart) * pressure,
+        (orbTarget.y - y) * ORB_SPRING + (py / apart) * pressure,
+        (orbTarget.z - z) * ORB_SPRING * 2,
+      )
+      body.applyImpulse(impulse.multiplyScalar(mass * step), true)
 
-      groups.current[index]?.position.copy(position)
+      // The colour follows the mood. The core stays close to white, as a lamp does.
+      const colour = mood.colours[spec.colour]
+      look.core.color.copy(colour).lerp(white, 0.6)
+      look.glow.color.copy(colour)
+      look.haze.color.copy(colour)
 
-      // A slow flicker, each orb out of step with the others.
+      // A slow flicker, each orb out of step with the others, and a flare on a click.
       const flicker = 0.86 + Math.sin(time * 1.3 + spec.phase * 3) * 0.14
+      const flare = 1 + mood.flare * 1.8
       const light = lights.current[index]
-      if (light) light.intensity = ORB_LIGHT * spec.power * flicker
-      halos.current[index]?.scale.setScalar(spec.size * 13 * flicker)
+      if (light) {
+        light.color.copy(colour)
+        light.intensity = ORB_LIGHT * spec.power * flicker * flare
+      }
+      glows.current[index]?.scale.setScalar(spec.size * 12 * flicker * (1 + mood.flare * 0.5))
+      hazes.current[index]?.scale.setScalar((4.5 + spec.power * 2) * (1 + mood.flare * 0.4))
     }
   })
 
-  return orbSpecs.slice(0, count).map((spec, index) => (
-    <group
-      key={index}
-      ref={(group) => {
-        groups.current[index] = group
-      }}
-    >
-      <mesh geometry={orbGeometry} material={orbMaterial} scale={spec.size} />
-      <sprite
-        ref={(sprite) => {
-          halos.current[index] = sprite
+  return orbSpecs.slice(0, count).map((spec, index) => {
+    const look = orbLooks[index]!
+
+    return (
+      <RigidBody
+        key={index}
+        ref={(body) => {
+          bodies.current[index] = body
         }}
-        material={halo}
-        scale={spec.size * 13}
-      />
-      <pointLight
-        ref={(light) => {
-          lights.current[index] = light
-        }}
-        color={palette.fore}
-        intensity={ORB_LIGHT * spec.power}
-        distance={ORB_REACH}
-        decay={2}
-      />
-    </group>
-  ))
+        colliders={false}
+        position={[spec.home[0] * 14, spec.home[1] * 14, spec.depth]}
+        linearDamping={2.6}
+        angularDamping={2}
+        friction={0}
+        restitution={0.4}
+        canSleep={false}
+      >
+        <BallCollider args={[spec.size + ORB_MARGIN]} />
+        <mesh geometry={orbGeometry} material={look.core} scale={spec.size} />
+        <sprite
+          ref={(sprite) => {
+            glows.current[index] = sprite
+          }}
+          material={look.glow}
+          scale={spec.size * 12}
+        />
+        <sprite
+          ref={(sprite) => {
+            hazes.current[index] = sprite
+          }}
+          material={look.haze}
+          scale={6}
+          renderOrder={2}
+        />
+        <pointLight
+          ref={(light) => {
+            lights.current[index] = light
+          }}
+          color={moods[0]![spec.colour]}
+          intensity={ORB_LIGHT * spec.power}
+          distance={ORB_REACH}
+          decay={2}
+        />
+      </RigidBody>
+    )
+  })
 }
 
 /** Tells the page once the first frames are on screen. */
