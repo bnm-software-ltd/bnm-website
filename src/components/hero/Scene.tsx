@@ -42,6 +42,7 @@ import {
 import { palette } from '@/lib/palette'
 
 import {
+  MARK_DEPTH,
   MARK_TILT,
   markGeometry,
   markHulls,
@@ -249,6 +250,7 @@ export default function Scene({ pointer, release, paused, onReady }: Props) {
     >
       {/* A haze the colour of the page. The further back a piece sits, the more it fades. */}
       <fog attach="fog" args={[palette.ground, 12, 24]} />
+      <Opening />
       <PointerField pointer={pointer} />
       <Framing pointer={pointer} />
       <Studio />
@@ -271,6 +273,47 @@ export default function Scene({ pointer, release, paused, onReady }: Props) {
       <Ready onReady={onReady} />
     </Canvas>
   )
+}
+
+/**
+ * How the page opens. The mark arrives face on, exactly over the flat
+ * logo it replaces, with nothing else in sight. Once the scene has faded
+ * in it turns to its resting angle, and only then are the pieces let go
+ * and the lights brought up.
+ */
+const OPENING_HOLD = 1
+const OPENING_TURN = 1.5
+const OPENING_REVEAL = 1.4
+
+const opening = {
+  /** 0 while the mark is face on, 1 once it has turned to rest. */
+  turn: 0,
+  /** 0 with the orbs and far lights dark, 1 with them fully up. */
+  reveal: 0,
+  /** Whether the pieces have been let go to fly in. */
+  released: false,
+}
+
+function Opening() {
+  const clock = useRef(0)
+
+  useFrame((_, delta) => {
+    if (opening.reveal >= 1) return
+
+    // A slow first few frames, while everything loads, must not skip the sequence on.
+    clock.current += Math.min(delta, 1 / 30)
+
+    const turning = MathUtils.clamp((clock.current - OPENING_HOLD) / OPENING_TURN, 0, 1)
+    // Eases in and out, so the turn starts gently and settles.
+    opening.turn = turning < 0.5 ? 4 * turning ** 3 : 1 - (-2 * turning + 2) ** 3 / 2
+
+    // The pieces set off as the turn is finishing, not after it has stopped dead.
+    const letGo = OPENING_HOLD + OPENING_TURN * 0.7
+    opening.released = clock.current >= letGo
+    opening.reveal = MathUtils.clamp((clock.current - letGo) / OPENING_REVEAL, 0, 1)
+  })
+
+  return null
 }
 
 /**
@@ -303,12 +346,12 @@ function Framing({ pointer }: { pointer: RefObject<Pointer> }) {
     const reach = camera.position.z * 0.085
     camera.position.x = MathUtils.lerp(
       camera.position.x,
-      current.active ? current.x * reach : 0,
+      current.active ? current.x * reach * opening.turn : 0,
       ease,
     )
     camera.position.y = MathUtils.lerp(
       camera.position.y,
-      current.active ? current.y * reach : 0,
+      current.active ? current.y * reach * opening.turn : 0,
       ease,
     )
     camera.lookAt(0, 0, 0)
@@ -480,7 +523,11 @@ function Lighting({ pointer }: { pointer: RefObject<Pointer> }) {
       light.position.x = MathUtils.lerp(light.position.x, pointerTarget.x, ease)
       light.position.y = MathUtils.lerp(light.position.y, pointerTarget.y, ease)
     }
-    light.intensity = MathUtils.lerp(light.intensity, current.active ? 11 : 0, ease * 0.5)
+    light.intensity = MathUtils.lerp(
+      light.intensity,
+      current.active ? 11 * opening.reveal : 0,
+      ease * 0.5,
+    )
   })
 
   return (
@@ -571,8 +618,9 @@ function Mood({ pointer }: { pointer: RefObject<Pointer> }) {
 }
 
 /**
- * The mark: hung in the middle with its face turned up and to the left,
- * and swinging a little further towards the pointer. A click knocks it a
+ * The mark: hung in the middle. It opens face on, then turns its face up
+ * and to the left, and from then on swings a little further towards the
+ * pointer. A click knocks it a
  * little further the same way, up and to the left, wherever the click
  * landed, and it rocks back to rest.
  */
@@ -598,8 +646,11 @@ function Logo({ pointer }: { pointer: RefObject<Pointer> }) {
       handled.current = current.presses
 
       // Always the same way: the face tips further up and further left.
-      turn.vx -= KNOCK
-      turn.vy -= KNOCK
+      // Not while it is still opening, though.
+      if (opening.turn >= 1) {
+        turn.vx -= KNOCK
+        turn.vy -= KNOCK
+      }
     }
 
     turn.vx += (-turn.x * KNOCK_SPRING - turn.vx * KNOCK_DRAG) * step
@@ -611,16 +662,21 @@ function Logo({ pointer }: { pointer: RefObject<Pointer> }) {
     lean.current.y = MathUtils.lerp(lean.current.y, current.active ? current.x * 0.13 : 0, ease)
     lean.current.x = MathUtils.lerp(lean.current.x, current.active ? -current.y * 0.1 : 0, ease)
 
+    // Face on to begin with, then round to its resting angle as the page opens.
+    const settled = opening.turn
     mark.rotation.set(
-      MARK_TILT.x + lean.current.x + turn.x,
-      MARK_TILT.y + lean.current.y + turn.y,
+      (MARK_TILT.x + lean.current.x) * settled + turn.x,
+      (MARK_TILT.y + lean.current.y) * settled + turn.y,
       0,
     )
-    mark.position.y = Math.sin(clock.current * 0.7) * 0.035
+    mark.position.y = Math.sin(clock.current * 0.7) * 0.035 * settled
+    // While face on it sits back by half its depth, which puts its face
+    // exactly where the flat logo is, at the same size.
+    mark.position.z = (-MARK_DEPTH / 2) * (1 - settled)
   })
 
   return (
-    <group ref={group} rotation={[MARK_TILT.x, MARK_TILT.y, 0]}>
+    <group ref={group} position={[0, 0, -MARK_DEPTH / 2]}>
       {/* The mark casts shadows but takes none, so its face stays clean. */}
       <mesh geometry={markGeometry} material={markMaterials} castShadow />
     </group>
@@ -681,6 +737,12 @@ function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: Re
   useFrame(({ camera, size }, delta) => {
     const step = Math.min(delta, 1 / 30)
     clock.current += step
+
+    // Until the mark has turned, the pieces wait where they start, out of frame.
+    if (!opening.released) {
+      handled.current = pointer.current.presses
+      return
+    }
 
     const { pull: gather, clickForce } = settings.get()
     const breath = 1 + Math.sin(clock.current * 0.55) * 0.12
@@ -940,6 +1002,7 @@ function Orbs({ pointer }: { pointer: RefObject<Pointer> }) {
 
   const bodies = useRef<(RapierRigidBody | null)[]>([])
   const lights = useRef<(PointLight | null)[]>([])
+  const cores = useRef<(Mesh | null)[]>([])
   const glows = useRef<(Sprite | null)[]>([])
   const hazes = useRef<(Sprite | null)[]>([])
   const clock = useRef(0)
@@ -1002,10 +1065,15 @@ function Orbs({ pointer }: { pointer: RefObject<Pointer> }) {
       const light = lights.current[index]
       if (light) {
         light.color.copy(colour)
-        light.intensity = orbLight * spec.power * flicker * flare
+        light.intensity = orbLight * spec.power * flicker * flare * opening.reveal
       }
-      glows.current[index]?.scale.setScalar(spec.size * 12 * flicker * (1 + mood.flare * 0.5))
-      hazes.current[index]?.scale.setScalar((4.5 + spec.power * 2) * (1 + mood.flare * 0.4))
+      // Everything about an orb grows from nothing as the page opens.
+      const shown = opening.reveal
+      cores.current[index]?.scale.setScalar(spec.size * shown)
+      glows.current[index]?.scale.setScalar(
+        spec.size * 12 * flicker * (1 + mood.flare * 0.5) * shown,
+      )
+      hazes.current[index]?.scale.setScalar((4.5 + spec.power * 2) * (1 + mood.flare * 0.4) * shown)
     }
   })
 
@@ -1027,20 +1095,27 @@ function Orbs({ pointer }: { pointer: RefObject<Pointer> }) {
         canSleep={false}
       >
         <BallCollider args={[spec.size + ORB_MARGIN]} />
-        <mesh geometry={orbGeometry} material={look.core} scale={spec.size} />
+        <mesh
+          ref={(mesh) => {
+            cores.current[index] = mesh
+          }}
+          geometry={orbGeometry}
+          material={look.core}
+          scale={0}
+        />
         <sprite
           ref={(sprite) => {
             glows.current[index] = sprite
           }}
           material={look.glow}
-          scale={spec.size * 12}
+          scale={0}
         />
         <sprite
           ref={(sprite) => {
             hazes.current[index] = sprite
           }}
           material={look.haze}
-          scale={6}
+          scale={0}
           renderOrder={2}
         />
         <pointLight
@@ -1048,7 +1123,7 @@ function Orbs({ pointer }: { pointer: RefObject<Pointer> }) {
             lights.current[index] = light
           }}
           color={moods[0].colours[spec.colour]}
-          intensity={defaults.orbLight * spec.power}
+          intensity={0}
           distance={ORB_REACH}
           decay={2}
         />
@@ -1081,7 +1156,7 @@ const motes: Mote[] = (() => {
 })()
 
 const moteLooks = motes.map(
-  (mote) => new SpriteMaterial({ ...glowing, color: moods[0].colours[mote.colour] }),
+  (mote) => new SpriteMaterial({ ...glowing, color: moods[0].colours[mote.colour], opacity: 0 }),
 )
 const moteState = motes.map(() => ({ x: 0, y: 0, vx: 0, vy: 0 }))
 
@@ -1148,7 +1223,7 @@ function Backdrop({ pointer }: { pointer: RefObject<Pointer> }) {
       look.color.copy(mood.colours[mote.colour])
       // Fainter with distance, the way lights are through haze.
       const strength = (0.25 + nearness * 0.9) * twinkle * (1 + mood.flare * 0.5)
-      look.opacity = MathUtils.clamp(strength * brightness, 0, 1)
+      look.opacity = MathUtils.clamp(strength * brightness, 0, 1) * opening.reveal
     }
   })
 
