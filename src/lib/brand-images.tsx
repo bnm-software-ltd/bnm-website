@@ -23,7 +23,7 @@ function MarkImage({ height }: { height: number }) {
       height={height}
       viewBox={`0 0 ${markSize.width} ${markSize.height}`}
     >
-      <path d={markPath} fill={palette.fore} fillRule="evenodd" />
+      <path d={markPath} fill={palette.fore} />
     </svg>
   )
 }

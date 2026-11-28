@@ -13,7 +13,7 @@ export function Mark({ className }: Props) {
       aria-hidden="true"
       focusable="false"
     >
-      <path d={markPath} fill="currentColor" fillRule="evenodd" />
+      <path d={markPath} fill="currentColor" />
     </svg>
   )
 }

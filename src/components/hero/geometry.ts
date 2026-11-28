@@ -14,7 +14,7 @@ import {
   markCounter,
   markLean,
   markNotch,
-  markOuter,
+  markOutline,
   markSize,
   markStem,
   roundCorners,
@@ -72,19 +72,15 @@ type SolidOptions = {
   bevel: number
   /** Steps in the rounded edge. More steps give a smoother highlight. */
   edgeSteps?: number
-  holes?: Point[][]
   centre?: boolean
 }
 
 /** A flat outline given thickness, with softened corners and edges. */
 function solid(
   outline: Point[],
-  { depth, radius, bevel, edgeSteps = 3, holes = [], centre = true }: SolidOptions,
+  { depth, radius, bevel, edgeSteps = 3, centre = true }: SolidOptions,
 ) {
   const shape = trace(new Shape(), roundCorners(outline, radius))
-  for (const hole of holes) {
-    shape.holes.push(trace(new Path(), roundCorners(hole, radius * 0.8)))
-  }
 
   const core = depth - bevel * 2
   const geometry = new ExtrudeGeometry(shape, {
@@ -103,12 +99,11 @@ function solid(
   return smooth(geometry)
 }
 
-export const markGeometry = solid(markOuter.map(place), {
+export const markGeometry = solid(markOutline.map(place), {
   depth: MARK_DEPTH,
   radius: 3 * unit,
   bevel: 0.045,
   edgeSteps: 4,
-  holes: [markCounter.map(place)],
   centre: false,
 })
 

@@ -18,11 +18,24 @@ export const markSize = { width: 212.6, height: 248.7 } as const
 /** The lean of the mark's upright edges, as run over rise. */
 export const markLean = 0.2755
 
-export const markOuter: readonly Point[] = [
+/**
+ * The mark as one outline. The opening in the bowl is not a hole: its tail
+ * runs clean out through the bottom edge. So the outline comes along the
+ * bottom, turns in up one side of the tail, goes round the opening, and
+ * comes back out down the other side.
+ */
+export const markOutline: readonly Point[] = [
   [67, 0.5],
   [58.5, 14.1],
   [0.5, 222.2],
   [22.1, 248.2],
+  [156.4, 248.2],
+  [126.2, 206],
+  [63.5, 206],
+  [79.9, 147.5],
+  [150.9, 147.5],
+  [136.1, 198.8],
+  [171.5, 248.2],
   [177.1, 248.2],
   [185.2, 236.5],
   [212.1, 137.5],
@@ -31,14 +44,13 @@ export const markOuter: readonly Point[] = [
   [133.6, 0.5],
 ]
 
-/** The cut-out in the bowl, with its tail. */
+/** What was cut away to make it: the opening in the bowl and its tail, out to the bottom edge. */
 export const markCounter: readonly Point[] = [
   [79.9, 147.5],
   [150.9, 147.5],
   [136.1, 198.8],
-  [164.2, 238.5],
-  [161.1, 245.1],
-  [154.4, 244.9],
+  [171.5, 248.2],
+  [156.4, 248.2],
   [126.2, 206],
   [63.5, 206],
 ]
@@ -121,8 +133,8 @@ export function toPathData(segments: Segment[]): string {
   return `${parts.join('')}Z`
 }
 
-export const markOuterPath = toPathData(roundCorners(markOuter, 3))
-export const markCounterPath = toPathData(roundCorners(markCounter, 2.5))
+/** The whole mark, as the `d` of an SVG path. */
+export const markPath = toPathData(roundCorners(markOutline, 3))
 
-/** The whole mark. Fill it with the even-odd rule so the counter stays open. */
-export const markPath = `${markOuterPath}${markCounterPath}`
+/** The piece cut away, the same way. */
+export const markCounterPath = toPathData(roundCorners(markCounter, 2.5))

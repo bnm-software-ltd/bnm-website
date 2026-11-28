@@ -1,5 +1,5 @@
 import type { WorkArt } from '@/content/home'
-import { markCounterPath, markLean, markOuterPath, markPath, markSize } from '@/lib/mark'
+import { markCounterPath, markLean, markPath, markSize } from '@/lib/mark'
 
 import styles from './Work.module.css'
 
@@ -50,15 +50,10 @@ function Composition({ art }: { art: WorkArt }) {
       return (
         <>
           <Layer depth={8}>
-            <path d={markOuterPath} transform={at(334, 178, 1.72)} {...outline} />
+            <path d={markPath} transform={at(334, 178, 1.72)} {...outline} />
           </Layer>
           <Layer depth={20}>
-            <path
-              d={markPath}
-              transform={at(118, 190, 0.6)}
-              fill="currentColor"
-              fillRule="evenodd"
-            />
+            <path d={markPath} transform={at(118, 190, 0.6)} fill="currentColor" />
           </Layer>
         </>
       )
@@ -106,16 +101,16 @@ function Composition({ art }: { art: WorkArt }) {
       return (
         <>
           <Layer depth={5}>
-            <path d={markOuterPath} transform={at(200, 160, 1.5)} {...outline} />
+            <path d={markPath} transform={at(200, 160, 1.5)} {...outline} />
           </Layer>
           <Layer depth={11}>
-            <path d={markOuterPath} transform={at(200, 160, 1.12)} {...outline} />
+            <path d={markPath} transform={at(200, 160, 1.12)} {...outline} />
           </Layer>
           <Layer depth={17}>
-            <path d={markOuterPath} transform={at(200, 160, 0.78)} {...outline} />
+            <path d={markPath} transform={at(200, 160, 0.78)} {...outline} />
           </Layer>
           <Layer depth={25}>
-            <path d={markOuterPath} transform={at(200, 160, 0.46)} fill="currentColor" />
+            <path d={markPath} transform={at(200, 160, 0.46)} fill="currentColor" />
           </Layer>
         </>
       )
