@@ -32,3 +32,54 @@
 .scene[data-ready='true'] {
   opacity: var(--arrive);
 }
+
+/*
+ * The name of the project being shown: a small plate in the bottom
+ * corner, on a level with the sound button across from it. It has the
+ * page's own ground behind it, because what is behind the plate could be
+ * any colour at all. Its corners are cut as the logo's are.
+ */
+.name {
+  --cut: 0.7rem;
+
+  position: absolute;
+  left: var(--gutter);
+  bottom: var(--gutter);
+  max-width: calc(100% - var(--gutter) * 2 - 7rem);
+  padding: 0.7rem 1.1rem 0.75rem;
+  background: var(--ground);
+  color: var(--fore);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 0.75rem;
+  transition:
+    opacity 300ms ease-out,
+    translate 500ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.name[data-shown='true'] {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.title {
+  font-size: var(--step-1);
+  font-weight: 600;
+  font-stretch: 118%;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.kind {
+  margin-top: 0.15em;
+  color: var(--dim);
+  font-size: var(--step--1);
+}

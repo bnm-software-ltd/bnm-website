@@ -4,6 +4,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 
+import type { WorkItem } from '@/content/home'
 import { useLive } from '@/lib/live'
 
 import { flightSound, quietFlightSound, SCREENS, type Journey } from './journey'
@@ -22,9 +23,11 @@ const BED = 0.36
  * The way from the opening statement to the work. The mark comes back,
  * turns once as the page scrolls, tips its top towards the camera, and
  * the camera goes in through it. Inside is a tunnel in three stretches:
- * marbled colour, a lattice of lines of light, and a calm hall. It ends
- * by backing out through the opening in the mark's bowl, to leave the
- * mark standing as the logo.
+ * marbled colour, a lattice of lines of light, and a calm hall. On the
+ * way through, the projects are shown one at a time, each on a sheet
+ * that comes to the camera and is named in the corner while it is there.
+ * It ends by backing out through the opening in the mark's bowl, to
+ * leave the mark standing as the logo.
  *
  * The section is many screens tall and holds its scene still in view for
  * all of that, so the scroll is what moves the camera. Anyone who has
@@ -34,7 +37,7 @@ const BED = 0.36
  * It also keeps the music going. That plays quietly across the whole
  * page, and swells and changes with the flight.
  */
-export function Passage() {
+export function Passage({ work }: { work: WorkItem[] }) {
   const section = useRef<HTMLElement>(null)
   const journey = useRef<Journey>({
     enter: 0,
@@ -48,10 +51,17 @@ export function Passage() {
   const [near, setNear] = useState(false)
   const [inView, setInView] = useState(false)
   const [ready, setReady] = useState(false)
+  // The project being named. The name stays put while it fades, so it is kept apart from whether it shows.
+  const [named, setNamed] = useState(0)
+  const [naming, setNaming] = useState(false)
 
   const live = useLive()
 
   const onReady = useCallback(() => setReady(true), [])
+  const onShow = useCallback((index: number) => {
+    setNaming(index >= 0)
+    if (index >= 0) setNamed(index)
+  }, [])
 
   useEffect(() => {
     const element = section.current
@@ -140,6 +150,8 @@ export function Passage() {
 
   if (!live) return null
 
+  const project = work[named]
+
   return (
     <section
       ref={section}
@@ -148,8 +160,22 @@ export function Passage() {
     >
       <div className={styles.stage} aria-hidden="true">
         <div className={styles.scene} data-ready={ready}>
-          {near ? <Scene journey={journey} paused={!inView} onReady={onReady} /> : null}
+          {near ? (
+            <Scene
+              journey={journey}
+              work={work}
+              paused={!inView}
+              onReady={onReady}
+              onShow={onShow}
+            />
+          ) : null}
         </div>
+        {project ? (
+          <div className={styles.name} data-shown={naming && inView}>
+            <p className={styles.title}>{project.title}</p>
+            <p className={styles.kind}>{project.kind}</p>
+          </div>
+        ) : null}
       </div>
     </section>
   )

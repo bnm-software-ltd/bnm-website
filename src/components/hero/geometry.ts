@@ -213,6 +213,25 @@ export const pieces = {
 
 export type PieceShape = keyof typeof pieces
 
+/**
+ * A sheet for showing a piece of work on, in scene units. It has the
+ * logo's two cut corners, top left and bottom right, as the tiles under
+ * the featured work do.
+ */
+export const SHEET = { width: 2.4, height: 1.5, depth: 0.2, corner: 0.17 } as const
+
+export const sheetGeometry = solid(
+  [
+    [SHEET.corner, SHEET.height],
+    [SHEET.width, SHEET.height],
+    [SHEET.width, SHEET.corner],
+    [SHEET.width - SHEET.corner, 0],
+    [0, 0],
+    [0, SHEET.height - SHEET.corner],
+  ],
+  { depth: SHEET.depth, radius: 0.03, bevel: 0.035, edgeSteps: 4 },
+)
+
 /** How a piece is finished: flat and chalky, a soft sheen, or polished enough to mirror the room. */
 export type PieceFinish =
   'matteLight' | 'matteDark' | 'chrome' | 'satin' | 'gloss' | 'glossSoft' | 'glossSofter'

@@ -63,16 +63,26 @@ the flat logo.
 Between the opening statement and the work, the logo comes back, turns once as the page scrolls,
 tips its top towards the camera, and the camera goes in through it. Inside is a tunnel in three
 stretches, each running into the next: marbled colour, a fast lattice of lines of light, and a
-calm hall with tall windows. In the hall the camera turns to look back the way it came, and it
-leaves by backing out through the opening in the logo's bowl, which is left standing as the logo.
+calm hall lit through tall slots in its walls, with a polished floor. At the end of the hall the
+camera turns to look back the way it came, and it leaves by backing out through the opening in
+the logo's bowl, which is left standing as the logo.
 
-The hero's own pieces float through it, in whatever shape and finish the hero is set to. They
-travel with the camera, a few together in the middle and the rest round them, and none of them is
-ever made to appear or vanish: they fly in past the camera as it enters, go back past it when it
-turns in the hall, and come out through the opening after it and on off the screen. They move away
-from the pointer and scatter on a click.
+The hero's own pieces fly through it, in whatever shape and finish the hero is set to. They travel
+ahead of the camera and never keep still: each circles the middle of the tunnel, swings in and
+out, runs on ahead and drops back, and is slow to follow when the page moves quickly. They move
+away from the pointer and scatter on a click. None of them is ever made to appear or vanish. They
+fly in past the camera as it enters, and near the end of the hall the camera goes on through them
+and leaves them behind, so the hall is empty when it turns to go.
 
-The section in `src/components/passage/` is about twelve screens tall and holds its scene in
+Among the pieces are larger sheets, one for each of the first four projects in
+`src/content/home.ts`, with the project on the front. One at a time a sheet comes to the camera
+and is held in the middle of the view, with the project's name in the corner of the screen, and
+is then let go by. `SHOWINGS` in `PassageScene.tsx` says where in the scroll each one happens. For
+now the sheets carry the same stand-in artwork as the tiles under the featured work, which
+`artwork.ts` paints from `src/components/work/compositions.ts`. When a project has a real image,
+`artwork.ts` is the one place to load it.
+
+The section in `src/components/passage/` is about sixteen screens tall and holds its scene in
 view for all of that, so the scroll is what moves the camera. `SCREENS` in `journey.ts` sets the
 length, and the timings in `PassageScene.tsx` are written in screens.
 

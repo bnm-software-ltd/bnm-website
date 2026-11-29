@@ -16,7 +16,7 @@ export default function Home() {
       <main>
         <Hero />
         <Statement text={statement} />
-        <Passage />
+        <Passage work={work} />
         <Work items={work} />
       </main>
       <SiteFooter />

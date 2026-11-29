@@ -6,9 +6,10 @@ import {
   Matrix4,
   ShaderMaterial,
   Vector2,
+  type Texture,
 } from 'three'
 
-import { MARK_DEPTH, MARK_HEIGHT } from '@/components/hero/geometry'
+import { MARK_DEPTH, MARK_HEIGHT, SHEET } from '@/components/hero/geometry'
 import { moods } from '@/components/hero/settings'
 import { markCounter, markOutline, markSize } from '@/lib/mark'
 import { palette } from '@/lib/palette'
@@ -22,8 +23,8 @@ import { palette } from '@/lib/palette'
  * The tunnel has its own space. Its mouth is the flat top of the mark's
  * stem, at the origin, and it runs away along +z. It has three stretches,
  * each running into the next: marbled colour, a lattice of lines of
- * light, and a calm hall. At the far end it comes out through the opening
- * in the bowl of a second mark.
+ * light, and a calm hall with a level floor. At the far end it comes out
+ * through the opening in the bowl of a second mark.
  */
 
 /** Half the width of the tube. */
@@ -31,8 +32,26 @@ export const RADIUS = 2.4
 /** Half the width of the hall in the calm stretch, which is also less tall than it is wide. */
 const HALL = 3.2
 const HALL_SQUASH = 1.23
-/** How far apart the hall's windows are. */
-const BAY = 9
+/** How far below the middle line the hall's level floor is. */
+const FLOOR = 2.2
+/** The walls curve in to meet the floor. This is how far out from the middle their foot is. */
+const WALL_FOOT = HALL * (1 - ((FLOOR * HALL_SQUASH) / HALL) ** 8) ** (1 / 8)
+/**
+ * The hall is lit through tall slots in its walls. Each wall has one
+ * every BAY, and the two walls take turns, so there is a slot on one
+ * side or the other every half of that.
+ */
+const BAY = 7
+const SLOT = {
+  width: 0.62,
+  /** How far back into the wall its lit back is. */
+  depth: 0.75,
+  /** How far above the middle line it stops. It starts at the floor. */
+  top: 1.45,
+}
+/** Up to this height the walls are fluted. A fine line of light runs along the join. */
+const DATUM = 1.8
+const FLUTE = 0.3
 
 /** Where the lattice takes over from the marbling, and the hall from the lattice. */
 export const TO_LATTICE = 75
@@ -40,7 +59,7 @@ export const TO_HALL = 150
 /** How long each takes to give way to the next. */
 const BLEND = 9
 /** The far end: the plane of the opening the camera leaves by. */
-export const END = 232
+export const END = 250
 /** Past this the wall is lost in the dark. */
 const FAR = 90
 
@@ -50,6 +69,8 @@ const WANDER = 24
 /** And it straightens again before the far end, so the way out is square on. */
 const SETTLE_FROM = END - 34
 const SETTLE_TO = END - 8
+/** How much of its bending from side to side the tube loses in the hall. */
+const HALL_STRAIGHTER = 0.7
 /** The bends: how far, how often and from where, across and then up and down. */
 const BENDS = {
   across: [
@@ -77,14 +98,14 @@ export const widthAt = (z: number) => RADIUS + (HALL - RADIUS) * hallAt(z)
 /** Where the middle of the tube is at a given depth. The shader has the same sum. */
 export function centreAt(z: number, out: Vector2) {
   const ease =
-    smoothstep(STRAIGHT, STRAIGHT + WANDER, z) *
-    (1 - smoothstep(SETTLE_FROM, SETTLE_TO, z)) *
-    (1 - 0.5 * hallAt(z))
+    smoothstep(STRAIGHT, STRAIGHT + WANDER, z) * (1 - smoothstep(SETTLE_FROM, SETTLE_TO, z))
+  // The hall has a level floor, so it only bends from side to side, and gently.
+  const calm = hallAt(z)
   let x = 0
   let y = 0
   for (const bend of BENDS.across) x += bend.size * Math.sin(z * bend.rate + bend.from)
   for (const bend of BENDS.up) y += bend.size * Math.sin(z * bend.rate + bend.from)
-  return out.set(x * ease, y * ease)
+  return out.set(x * ease * (1 - HALL_STRAIGHTER * calm), y * ease * (1 - calm))
 }
 
 const num = (value: number) => (Number.isInteger(value) ? `${value}.0` : `${value}`)
@@ -162,8 +183,13 @@ export function lightAt(t: number, out: Color) {
     .lerp(lights[(index + 1) % lights.length]!, mixing * mixing * (3 - 2 * mixing))
 }
 
-/** The hall is lit in one quiet colour from the cool end of them, which drifts a little. */
-export const HALL_LIGHT = 0.34
+/** The hall's light leans towards one quiet colour from the cool end of them, which drifts a little. */
+const HALL_LIGHT = 0.34
+/** How far it leans. The rest is the off-white of the page. */
+const HALL_LEAN = 0.2
+
+/** The hall's light as it stands, for anything outside the tunnel that it falls on. */
+export const hallLight = new Color(palette.fore).lerp(lightAt(HALL_LIGHT, new Color()), HALL_LEAN)
 
 /** One set of values, read by every material that draws the tunnel. */
 export const uniforms = {
@@ -176,8 +202,10 @@ export const uniforms = {
   uFade: { value: 1 },
   /** Jumps up on a click and dies away. */
   uSurge: { value: 0 },
-  /** 1 once the camera has left by the far end and is looking back in. */
-  uOutside: { value: 0 },
+  /** 1 while a piece of work is being shown, when the wall is turned down to let it be seen. */
+  uHush: { value: 0 },
+  /** How much of the view one pixel takes up, as an angle. It sets how fine a line can be drawn far off. */
+  uPixel: { value: 0.001 },
   uGround: { value: new Color(palette.ground) },
   /** From the scene's space into the tunnel's. */
   uToTunnel: { value: new Matrix4() },
@@ -193,20 +221,26 @@ uniform float uFlow;
 uniform float uDepth;
 uniform float uFade;
 uniform float uSurge;
-uniform float uOutside;
+uniform float uHush;
+uniform float uPixel;
 uniform vec3 uGround;
 uniform mat4 uToTunnel;
 
 const float RADIUS = ${num(RADIUS)};
 const float HALL = ${num(HALL)};
 const float HALL_SQUASH = ${num(HALL_SQUASH)};
+const float FLOOR = ${num(FLOOR)};
+const float WALL_FOOT = ${num(WALL_FOOT)};
 const float BAY = ${num(BAY)};
+const float SLOT_WIDTH = ${num(SLOT.width)};
+const float SLOT_DEPTH = ${num(SLOT.depth)};
+const float SLOT_TOP = ${num(SLOT.top)};
+const float DATUM = ${num(DATUM)};
+const float FLUTE = ${num(FLUTE)};
 const float TO_LATTICE = ${num(TO_LATTICE)};
 const float TO_HALL = ${num(TO_HALL)};
 const float BLEND = ${num(BLEND)};
 const float END = ${num(END)};
-// How far past the last plane the front of the far mark is.
-const float NECK = ${num(MARK_DEPTH - hole.inset)};
 const float FAR = ${num(FAR)};
 const float TAU = 6.28318530718;
 const vec3 FORE = ${vec3(fore)};
@@ -221,9 +255,11 @@ float latticeAt(float z) {
 
 vec2 centre(float z) {
   float ease = smoothstep(${num(STRAIGHT)}, ${num(STRAIGHT + WANDER)}, z)
-    * (1.0 - smoothstep(${num(SETTLE_FROM)}, ${num(SETTLE_TO)}, z))
-    * (1.0 - 0.5 * hallAt(z));
-  return ease * vec2(${sum(BENDS.across)}, ${sum(BENDS.up)});
+    * (1.0 - smoothstep(${num(SETTLE_FROM)}, ${num(SETTLE_TO)}, z));
+  float calm = hallAt(z);
+  return ease
+    * vec2(1.0 - ${num(HALL_STRAIGHTER)} * calm, 1.0 - calm)
+    * vec2(${sum(BENDS.across)}, ${sum(BENDS.up)});
 }
 
 float hash(vec3 p) {
@@ -293,24 +329,42 @@ bool inHole(vec2 at) {
 /*
  * How much room there is round a point: the distance to the nearest wall,
  * or a little under. The way through is round, and squares off into a
- * hall with a floor in the calm stretch.
+ * hall in the calm stretch.
  */
-float room(vec3 p) {
-  float calm = hallAt(p.z);
-  vec2 q = abs(p.xy - centre(p.z)) * vec2(1.0, mix(1.0, HALL_SQUASH, calm));
+float shell(vec2 q, float calm) {
+  vec2 a = abs(q) * vec2(1.0, mix(1.0, HALL_SQUASH, calm));
   float power = mix(2.0, 8.0, calm);
-  return mix(RADIUS, HALL, calm) - pow(pow(q.x, power) + pow(q.y, power), 1.0 / power);
+  return mix(RADIUS, HALL, calm) - pow(pow(a.x, power) + pow(a.y, power), 1.0 / power);
 }
 
-/* How far along a line of sight the wall is. Steps as far as it is safe to each time. */
-float reach(vec3 from, vec3 towards) {
+/*
+ * How far below a point the hall's floor is. The floor is level, and
+ * comes up into the tube as the tube squares off. The tunnel's own up is
+ * the scene's down, so the floor is on the +y side.
+ */
+float drop(vec2 q, float calm) {
+  return mix(RADIUS * 1.6, FLOOR, calm) - q.y;
+}
+
+/* How far along a line of sight the wall is. Steps as far as it is safe to each time, and no more than so many times. */
+float reach(vec3 from, vec3 towards, int most) {
   float t = 0.0;
   // Looking in from outside, start at the mouth.
   if (from.z < 0.0 && towards.z > 0.0) t = -from.z / towards.z;
   for (int i = 0; i < STEPS; i++) {
-    float space = room(from + towards * t);
-    if (space < 0.003 + 0.004 * t) break;
-    t += space * 0.75;
+    if (i >= most) break;
+    vec3 p = from + towards * t;
+    float calm = hallAt(p.z);
+    vec2 q = p.xy - centre(p.z);
+    float space = shell(q, calm);
+    float below = drop(q, calm);
+    if (min(space, below) < 0.003 + 0.004 * t) break;
+    // The floor is flat, so a line of sight heading down to it can go
+    // nearly all the way in one step. While the floor is still coming
+    // up to meet it, it goes more carefully. One heading up never gets there.
+    float sinking = max(towards.y, 0.0) + 0.3 * (1.0 - step(0.999, calm));
+    float toFloor = sinking > 0.0001 ? 0.98 * below / sinking : FAR;
+    t += min(space * 0.75, toFloor);
     if (t > FAR) break;
   }
   return min(t, FAR);
@@ -395,65 +449,169 @@ vec3 lattice(float angle, float along, float roundWidth, float alongWidth) {
   return colour;
 }
 
-/* A tall window with a round top, as a distance: under 0 inside it. */
-float arch(vec2 at) {
-  const float HALF = 1.3;
-  const float SIDES = 2.0;
-  vec2 d = vec2(abs(at.x), at.y);
-  float body = max(d.x - HALF, max(-d.y, d.y - SIDES));
-  float cap = length(vec2(d.x, d.y - SIDES)) - HALF;
-  return min(body, cap);
+/* The light the hall is lit by: the off-white of the page, leaning a little towards one quiet colour that drifts. */
+vec3 hallLight() {
+  return mix(FORE, spectrum(${num(HALL_LIGHT)} + 0.05 * sin(uTime * 0.07)), ${num(HALL_LEAN)}) * 1.15;
 }
 
 /*
- * The third stretch: a calm hall. Plain dark walls in one quiet colour,
- * a tall window of light every few paces down each side, the light from
- * them lying across the floor, and a single thin line of light along the
- * ceiling.
+ * How far along the hall a point is from the middle of the nearest slot
+ * in one wall. The right-hand wall's are half a bay on from the left's.
  */
-vec3 hall(vec2 q, float along) {
-  vec3 tint = spectrum(${num(HALL_LIGHT)} + 0.05 * sin(uTime * 0.07));
-  vec3 light = mix(FORE, tint, 0.22) * 1.25;
-  // The tunnel's own up is the scene's down.
-  float up = -q.y;
-  vec2 a = abs(q) * vec2(1.0, HALL_SQUASH);
-  float across = (fract(along / BAY) - 0.5) * BAY;
-
-  if (a.x > a.y) {
-    float window = arch(vec2(across, up + 1.9));
-    float glass = 1.0 - smoothstep(-0.05, 0.05, window);
-    float spill = exp(-max(window, 0.0) * 1.1);
-    return tint * (0.045 + 0.2 * spill) + light * glass;
-  }
-
-  if (up < 0.0) {
-    float fromWall = HALL - abs(q.x);
-    float bar = 1.0 - smoothstep(0.9, 2.4, abs(across));
-    return tint * 0.03 + light * exp(-fromWall * 0.42) * (0.3 + 0.7 * bar) * 0.5;
-  }
-
-  float strip = 1.0 - smoothstep(0.05, 0.11, abs(q.x));
-  return tint * 0.03 + light * (strip * 0.9 + exp(-abs(q.x) * 1.6) * 0.08);
+float fromSlot(float along, float side) {
+  return (fract((along + (side > 0.0 ? 0.5 * BAY : 0.0)) / BAY) - 0.5) * BAY;
 }
 
-/* What the wall looks like at a point on it. */
-vec3 wall(vec3 p) {
+/*
+ * How much of a slot's light reaches a point so far to one side of it
+ * and so far out in front. Straight out it all does. It spreads with
+ * distance, and thins as it spreads.
+ */
+float fan(float aside, float before) {
+  return clamp(1.0 - (abs(aside) - 0.5 * SLOT_WIDTH) / (0.4 * before + 0.1), 0.0, 1.0);
+}
+
+/*
+ * How bright it is in through a slot. A slot is a recess with a lit
+ * back, and it is worked out, not modelled: the line of sight is carried
+ * on from the opening to whichever face of the recess it meets first.
+ * 'at' is where it crosses the opening, as how far along from the slot's
+ * middle and how high. 'going' is its direction: outwards, along, and up.
+ */
+float recess(vec2 at, vec3 going) {
+  float toBack = SLOT_DEPTH / going.x;
+  float toFlank = abs(going.y) < 0.0001
+    ? 10000.0
+    : ((going.y > 0.0 ? 0.5 : -0.5) * SLOT_WIDTH - at.x) / going.y;
+  float toEnd = abs(going.z) < 0.0001
+    ? 10000.0
+    : ((going.z > 0.0 ? SLOT_TOP : -FLOOR) - at.y) / going.z;
+  float t = min(toBack, min(toFlank, toEnd));
+  // The sides, the top and the foot are lit by the back, most strongly where they meet it.
+  float deep = clamp(going.x * t / SLOT_DEPTH, 0.0, 1.0);
+
+  if (toBack <= t) {
+    vec2 on = at + going.yz * t;
+    float height = (on.y + FLOOR) / (SLOT_TOP + FLOOR);
+    float across = 2.0 * on.x / SLOT_WIDTH;
+    return (1.0 - 0.2 * across * across) * (1.3 - 0.3 * height);
+  }
+  if (toFlank <= t) return 0.28 + 0.6 * deep;
+  return going.z > 0.0 ? 0.15 + 0.5 * deep : 0.3 + 0.6 * deep;
+}
+
+/*
+ * The third stretch: a calm hall, like a gallery at night. Its walls are
+ * dark and fluted, with a tall slot of light let into one side and then
+ * the other. Each slot throws a blade of light across a polished floor
+ * and on to the wall facing it. A fine line of light runs down the middle
+ * of the ceiling, and another along each wall above the slots.
+ *
+ * 'away' is how far the eye is from the point, which sets how fine
+ * anything can be drawn there. 'gloss' comes back as how much of a
+ * mirror the surface is: the floor is, and nothing else.
+ */
+vec3 hall(vec3 p, vec2 q, vec3 towards, float away, float calm, out float gloss) {
+  vec3 light = hallLight();
+  float along = p.z + uFlow;
+  // The tunnel's own up is the scene's down.
+  float up = -q.y;
+  // How far apart two neighbouring pixels are, out where this is.
+  float grain = away * uPixel;
+  #ifndef POLISH
+    // What a piece mirrors is kept soft. A fine line would only sparkle along its edges.
+    grain = max(grain, 0.3);
+  #endif
+  float left = fromSlot(along, -1.0);
+  float right = fromSlot(along, 1.0);
+  gloss = 0.0;
+
+  if (q.y > mix(RADIUS * 1.6, FLOOR, calm) - 0.03 - 0.006 * away) {
+    // The floor: dark stone, with the light from each slot lying across it.
+    float fromLeft = max(WALL_FOOT + q.x, 0.0);
+    float fromRight = max(WALL_FOOT - q.x, 0.0);
+    float pool = pow(fan(left, fromLeft), 1.5) / (1.0 + 0.7 * fromLeft)
+      + pow(fan(right, fromRight), 1.5) / (1.0 + 0.7 * fromRight);
+    // Polished: it mirrors a little looking straight down and nearly everything looking along it.
+    gloss = 0.1 + 0.85 * pow(1.0 - clamp(towards.y, 0.0, 1.0), 3.0);
+    return light * (0.002 + 0.05 * pool);
+  }
+
+  float side = q.x > 0.0 ? 1.0 : -1.0;
+  float own = side > 0.0 ? right : left;
+  float other = side > 0.0 ? left : right;
+  // Seen at a slant, a pixel covers a longer run of wall.
+  float wide = grain / max(abs(towards.x), 0.05);
+
+  // The wall is lit from across the hall, by the slot facing it in the other one.
+  float lit = exp(-other * other / 2.6) * (1.0 - smoothstep(SLOT_TOP - 0.6, SLOT_TOP + 1.0, up));
+  float shade = 0.0022 + 0.03 * lit;
+
+  // The flutes catch that light on the side of each that faces it. Far off they are too fine to draw.
+  float lower = 1.0 - smoothstep(-grain, grain, up - DATUM);
+  float fine = lower * (1.0 - smoothstep(0.2, 0.55, wide / FLUTE));
+  float turn = along / FLUTE * TAU;
+  float slant = -other / length(vec2(other, 2.0 * HALL));
+  shade *= 1.0 + fine * (0.8 * sin(turn) * slant - 0.2 * (0.5 - 0.5 * cos(turn)));
+  vec3 colour = light * shade;
+
+  // The line along the join.
+  float rule = 1.0 - smoothstep(0.008, 0.008 + 1.5 * grain, abs(up - DATUM));
+  colour += light * 0.045 * rule * (1.0 - smoothstep(0.02, 0.09, grain));
+
+  // The slots open as the hall does.
+  float opened = smoothstep(0.7, 1.0, calm);
+  // A little of each slot's light bleeds on to the wall round it.
+  float beside = length(max(vec2(abs(own) - 0.5 * SLOT_WIDTH, up - SLOT_TOP), 0.0));
+  colour += light * 0.03 * exp(-beside * 2.2) * opened;
+
+  float open = (1.0 - smoothstep(-wide, wide, abs(own) - 0.5 * SLOT_WIDTH))
+    * (1.0 - smoothstep(-grain, grain, up - SLOT_TOP))
+    * opened;
+  if (open > 0.001) {
+    vec2 at = vec2(clamp(own, -0.499 * SLOT_WIDTH, 0.499 * SLOT_WIDTH), min(up, SLOT_TOP - 0.001));
+    vec3 going = vec3(max(towards.x * side, 0.03), towards.z, -towards.y);
+    colour = mix(colour, light * recess(at, going), open);
+  }
+
+  // Overhead it is plain and dark, but for the one line down the middle.
+  vec2 a = abs(q) * vec2(1.0, HALL_SQUASH);
+  float overhead = up > 0.0 ? smoothstep(-0.2, 0.2, a.y - a.x) : 0.0;
+  if (overhead > 0.001) {
+    float span = grain / max(abs(towards.y), 0.05);
+    float strip = 1.0 - smoothstep(0.014 - span, 0.014 + span, abs(q.x));
+    vec3 ceiling = light * (0.002 + 0.42 * strip + 0.012 * exp(-abs(q.x) * 2.0));
+    colour = mix(colour, ceiling, overhead);
+  }
+
+  return colour;
+}
+
+/*
+ * What the wall looks like at a point on it, seen along a line of sight
+ * from so far away. The widths are how much each measure round and along
+ * the wall changes from one pixel to the next.
+ */
+vec3 surface(vec3 p, vec3 towards, float away, float roundWidth, float alongWidth, out float gloss) {
   vec2 q = p.xy - centre(p.z);
   float angle = atan(q.y, q.x);
   // Round the tube as a point on a circle, so nothing has a seam.
   vec2 ring = vec2(cos(angle), sin(angle));
   float along = p.z + uFlow;
-  float roundWidth = length(fwidth(ring));
-  float alongWidth = fwidth(along);
 
   float calm = hallAt(p.z);
   float lined = latticeAt(p.z);
   float marbled = 1.0 - smoothstep(TO_LATTICE - BLEND, TO_LATTICE + BLEND, p.z);
 
+  gloss = 0.0;
   vec3 colour = vec3(0.0);
   if (marbled > 0.001) colour += marbled * marble(ring, along);
   if (lined > 0.001) colour += lined * lattice(angle, along, roundWidth, alongWidth);
-  if (calm > 0.001) colour += calm * hall(q, along);
+  if (calm > 0.001) {
+    float polish;
+    colour += calm * hall(p, q, towards, away, calm, polish);
+    gloss = calm * polish;
+  }
   return colour;
 }
 
@@ -463,17 +621,89 @@ float sunk(float away, float z) {
   return exp(-away * mix(0.028, 0.019, clear));
 }
 
-/* What is seen looking from a point in a direction, both in the tunnel's space. */
-vec3 tunnel(vec3 from, vec3 towards) {
-  float t = reach(from, towards);
-  vec3 p = from + towards * t;
-  vec3 colour = wall(p) * sunk(t, p.z);
+/* A line of sight that never met the wall has nothing of the wall to show. */
+float found(float t) {
+  return 1.0 - smoothstep(0.8, 0.98, t / FAR);
+}
 
-  // Except at the very far end of a straight, where there is always a light.
+/* At the very far end of a straight there is always a light. */
+vec3 farLight(float t) {
   float end = smoothstep(0.55, 1.0, t / FAR);
-  colour += end * end * mix(spectrum(uTime * 0.03 + 0.3), vec3(1.0), 0.55) * 1.6;
+  return end * end * mix(spectrum(uTime * 0.03 + 0.3), vec3(1.0), 0.55) * 1.6;
+}
 
-  return colour * (1.0 + uSurge * 0.9);
+#ifdef POLISH
+/*
+ * The light from the nearest few slots, hanging in the air in front of
+ * them. Each is a thin sheet across the hall, brightest by its own wall,
+ * and what a line of sight picks up is how much of the sheet it passes
+ * through on its way to the wall.
+ */
+vec3 shafts(vec3 from, vec3 towards, float t) {
+  if (hallAt(from.z) + hallAt(from.z + towards.z * t) < 0.01) return vec3(0.0);
+
+  float run = abs(towards.z) < 0.001 ? 0.001 : towards.z;
+  float onward = run > 0.0 ? 1.0 : -1.0;
+  float total = 0.0;
+
+  for (int wall = 0; wall < 2; wall++) {
+    float side = wall == 0 ? -1.0 : 1.0;
+    float shift = uFlow + (side > 0.0 ? 0.5 * BAY : 0.0);
+    float first = (from.z + shift) / BAY - 0.5;
+    first = run > 0.0 ? ceil(first) : floor(first);
+
+    for (int i = 0; i < 3; i++) {
+      float z = (first + float(i) * onward + 0.5) * BAY - shift;
+      float met = (z - from.z) / run;
+      if (met > t) break;
+      vec2 q = (from + towards * met).xy - centre(z);
+      float fromWall = max(HALL - side * q.x, 0.0);
+      float height = 1.0 - smoothstep(SLOT_TOP - 0.4, SLOT_TOP + 0.9, -q.y);
+      float through = min(SLOT_WIDTH / abs(run), 5.0);
+      total += exp(-fromWall * 0.8) * height * through * hallAt(z) * sunk(met, z);
+    }
+  }
+
+  return hallLight() * total * 0.05;
+}
+#endif
+
+/*
+ * What is seen looking from a point in a direction, both in the tunnel's
+ * space. 'before' is how far the line of sight had already come when it
+ * got to that point: nothing for the camera, and the distance to a piece
+ * for what the piece mirrors.
+ */
+vec3 tunnel(vec3 from, vec3 towards, float before) {
+  float t = reach(from, towards, STEPS);
+  vec3 p = from + towards * t;
+  float away = before + t;
+
+  vec2 ring = normalize(p.xy - centre(p.z));
+  float gloss;
+  vec3 colour = surface(p, towards, away, length(fwidth(ring)), fwidth(p.z), gloss);
+
+  #ifdef POLISH
+    if (gloss > 0.003) {
+      // The floor mirrors the hall.
+      vec3 back = vec3(towards.x, -towards.y, towards.z);
+      vec3 start = p - vec3(0.0, 0.04, 0.0);
+      float further = reach(start, back, 26);
+      vec3 hit = start + back * further;
+      float none;
+      float all = away + further;
+      vec3 seen = surface(hit, back, all, all * uPixel * 0.8, all * uPixel * 4.0, none);
+      colour += gloss * (seen * sunk(further, hit.z) * found(further) + farLight(further));
+    }
+  #endif
+
+  colour = colour * sunk(t, p.z) * found(t) + farLight(t);
+
+  #ifdef POLISH
+    colour += shafts(from, towards, t);
+  #endif
+
+  return colour * (1.0 + uSurge * 0.9) * (1.0 - 0.4 * uHush);
 }
 
 /* Bright colours are rolled off instead of clipped, and the darkest anything gets is the colour of the page. */
@@ -482,9 +712,13 @@ vec3 rolled(vec3 colour) {
   return uGround + (1.0 - uGround) * colour;
 }
 
-/* The tunnel also fades out to the page. */
+/*
+ * The tunnel also fades out to the page. This is written out the long way
+ * on purpose: as mix() it comes out black along the edges of the pieces
+ * in Chrome's software renderer.
+ */
 vec3 finish(vec3 colour) {
-  return mix(uGround, rolled(colour), uFade);
+  return uGround + (rolled(colour) - uGround) * uFade;
 }
 `
 
@@ -520,7 +754,7 @@ void main() {
 
   vec3 from = (uToTunnel * vec4(cameraPosition, 1.0)).xyz;
   vec3 towards = normalize(mat3(uToTunnel) * (vWorld - cameraPosition));
-  gl_FragColor = vec4(finish(tunnel(from, towards)), 1.0);
+  gl_FragColor = vec4(finish(tunnel(from, towards, 0.0)), 1.0);
   #include <colorspace_fragment>
 }
 `
@@ -530,13 +764,28 @@ attribute vec3 aLook;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec3 vLook;
+#ifdef SHEET
+  varying vec3 vOwn;
+  varying vec3 vFront;
+#endif
 
 void main() {
-  mat4 placed = modelMatrix * instanceMatrix;
+  #ifdef USE_INSTANCING
+    mat4 placed = modelMatrix * instanceMatrix;
+    vLook = aLook;
+  #else
+    // A sheet is on its own, and fully polished.
+    mat4 placed = modelMatrix;
+    vLook = vec3(1.0, 0.0, 0.0);
+  #endif
+
   vec4 world = placed * vec4(position, 1.0);
   vWorld = world.xyz;
   vNormal = mat3(placed) * normal;
-  vLook = aLook;
+  #ifdef SHEET
+    vOwn = position;
+    vFront = mat3(placed) * vec3(0.0, 0.0, 1.0);
+  #endif
   gl_Position = projectionMatrix * viewMatrix * world;
 }
 `
@@ -547,63 +796,59 @@ varying vec3 vWorld;
 varying vec3 vNormal;
 // How strongly it mirrors, how far its polish has been rubbed back, and how pale it is underneath.
 varying vec3 vLook;
+#ifdef SHEET
+  uniform sampler2D uArt;
+  // Where on the sheet this is, in the sheet's own measure, and which way its front faces.
+  varying vec3 vOwn;
+  varying vec3 vFront;
+#endif
 
 void main() {
   vec3 from = (uToTunnel * vec4(vWorld, 1.0)).xyz;
-
-  // From outside, a piece still in the tunnel is only seen through the
-  // opening, and one on its way through the opening is cut to the shape
-  // of it, as the mark round it would hide the rest.
-  if (uOutside > 0.5) {
-    if (from.z < END) {
-      vec3 eye = (uToTunnel * vec4(cameraPosition, 1.0)).xyz;
-      vec3 sight = from - eye;
-      if (!inHole((eye + sight * ((END - eye.z) / sight.z)).xy)) discard;
-    } else if (from.z < END + NECK && !inHole(from.xy)) {
-      discard;
-    }
-  }
-
   vec3 view = normalize(vWorld - cameraPosition);
+  float away = length(vWorld - cameraPosition);
+
   vec3 normal = normalize(vNormal);
-  if (dot(normal, view) > 0.0) normal = -normal;
+  #ifdef SHEET
+    // The front of a sheet is dead flat, whatever its rounded edges do to the shading next to them.
+    bool front = vOwn.z > ${num(SHEET.depth / 2 - 0.0005)};
+    if (front) normal = normalize(vFront);
+  #endif
+  // A rounded edge can be shaded as if it faced away. It is turned back to face the eye.
+  normal = faceforward(normal, view, normal);
 
   // What the face mirrors, and what it simply faces. A polished piece is
   // nearly all the first, most strongly where it is seen edge on. One that
-  // has been rubbed back shows more of the second, and a pale one is lit by it.
-  vec3 mirrored = tunnel(from, normalize(mat3(uToTunnel) * reflect(view, normal)));
-  vec3 faced = tunnel(from, normalize(mat3(uToTunnel) * normal));
-  float edgeOn = pow(clamp(1.0 - dot(-view, normal), 0.0, 1.0), 3.0);
+  // has been rubbed back shows more of the second, and a pale one is lit by
+  // it. A fully polished piece has no use for the second, and is spared it.
+  vec3 mirrored = tunnel(from, normalize(mat3(uToTunnel) * reflect(view, normal)), away);
+  vec3 faced = vec3(0.0);
+  if (vLook.y + vLook.z > 0.001) {
+    faced = tunnel(from, normalize(mat3(uToTunnel) * normal), away);
+  }
+  float glance = clamp(1.0 - dot(-view, normal), 0.0, 1.0);
+  float edgeOn = glance * glance * glance;
 
-  vec3 colour = mix(mirrored, faced, vLook.y * 0.6) * vLook.x * mix(0.07, 0.95, edgeOn);
+  // In the hall there is little to mirror, so everything mirrors it a little more strongly.
+  float headOn = 0.07 + 0.1 * hallAt(from.z);
+  vec3 colour = mix(mirrored, faced, vLook.y * 0.6) * vLook.x * mix(headOn, 0.95, edgeOn);
   colour += faced * vLook.z * 0.55;
 
   // Far ones sink into the same dark as the wall.
-  colour *= sunk(length(vWorld - cameraPosition), from.z);
-  vec3 shown = finish(colour);
+  float clear = sunk(away, from.z);
+  vec3 shown = finish(colour * clear);
 
-  // Out in the open it is black lacquer in a dark room. What shows on it
-  // is what it mirrors: the hall's light on whatever faces back at the
-  // opening, for as long as that light lasts, one soft white lamp over
-  // the camera's shoulder, and a sheen along any face seen edge on.
-  float open = smoothstep(END + 0.1, END + 1.6, from.z);
-  if (open > 0.0) {
-    vec3 facing = normalize(mat3(uToTunnel) * normal);
-    vec3 glancing = normalize(mat3(uToTunnel) * reflect(view, normal));
-    vec3 toOpening = normalize(vec3(0.0, 0.0, END + 0.4) - from);
-    // The tunnel's own up is the scene's down, and the camera is further along it.
-    vec3 toLamp = normalize(vec3(-0.35, -0.55, 0.75));
-
-    float glow = 0.3 * max(dot(facing, toOpening), 0.0) + pow(max(dot(glancing, toOpening), 0.0), 5.0);
-    float lamp = smoothstep(0.72, 0.97, dot(glancing, toLamp));
-
-    vec3 outdoors = spectrum(${num(HALL_LIGHT)}) * glow * 0.9 * uFade;
-    outdoors += FORE * (lamp * 0.55 + edgeOn * 0.2);
-    outdoors *= vLook.x;
-    // A pale piece is also simply lit by the lamp.
-    outdoors += FORE * vLook.z * (0.05 + 0.5 * max(dot(facing, toLamp), 0.0));
-    shown = mix(shown, rolled(outdoors), open);
-  }
+  #ifdef SHEET
+    if (front) {
+      // The front carries a piece of work, lit from within like a screen,
+      // under glass that picks up a little of the tunnel.
+      vec2 uv = vOwn.xy / vec2(${num(SHEET.width)}, ${num(SHEET.height)}) + 0.5;
+      vec3 art = texture2D(uArt, uv).rgb;
+      vec3 glass = 1.0 - exp(-max(mirrored, 0.0) * 1.6);
+      vec3 face = mix(art, glass, 0.05 + 0.5 * edgeOn);
+      shown = mix(uGround, mix(uGround, face, clear), uFade);
+    }
+  #endif
 
   gl_FragColor = vec4(shown, 1.0);
   #include <colorspace_fragment>
@@ -640,7 +885,7 @@ export const mouthMaterial = new ShaderMaterial({
   uniforms,
   vertexShader: surfaceVertex,
   fragmentShader: surfaceFragment,
-  defines: { STEPS: 44, MOUTH: '' },
+  defines: { STEPS: 44, MOUTH: '', POLISH: '' },
   side: DoubleSide,
   toneMapped: false,
   // Sits on the mark's top face. This keeps the two from flickering.
@@ -654,7 +899,7 @@ export const insideMaterial = new ShaderMaterial({
   uniforms,
   vertexShader: surfaceVertex,
   fragmentShader: surfaceFragment,
-  defines: { STEPS: 44 },
+  defines: { STEPS: 44, POLISH: '' },
   side: DoubleSide,
   depthTest: false,
   depthWrite: false,
@@ -666,7 +911,7 @@ export const wayOutMaterial = new ShaderMaterial({
   uniforms,
   vertexShader: surfaceVertex,
   fragmentShader: surfaceFragment,
-  defines: { STEPS: 44, WAY_OUT: '' },
+  defines: { STEPS: 44, WAY_OUT: '', POLISH: '' },
   side: DoubleSide,
   toneMapped: false,
 })
@@ -680,3 +925,14 @@ export const pieceMaterial = new ShaderMaterial({
   defines: { STEPS: 16 },
   toneMapped: false,
 })
+
+/** A sheet with a piece of work on its front. Polished like the pieces everywhere else. */
+export function sheetMaterial(art: Texture) {
+  return new ShaderMaterial({
+    uniforms: { ...uniforms, uArt: { value: art } },
+    vertexShader: pieceVertex,
+    fragmentShader: pieceFragment,
+    defines: { STEPS: 16, SHEET: '' },
+    toneMapped: false,
+  })
+}
