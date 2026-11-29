@@ -80,7 +80,7 @@ export const TO_SERENE = 215
 /** How long each takes to give way to the next. */
 const BLEND = 9
 /** The far end: the plane of the opening the camera leaves by. */
-export const END = 300
+export const END = 330
 /** Past this the wall is lost in the dark. */
 const FAR = 90
 

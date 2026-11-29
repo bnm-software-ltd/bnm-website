@@ -49,6 +49,7 @@ import { palette } from '@/lib/palette'
 
 import { paintArt } from './artwork'
 import { flightSound, SCREENS, type Journey } from './journey'
+import { music } from './score'
 import {
   centreAt,
   END,
@@ -115,11 +116,11 @@ const flight: [number, number][] = [
   [5.3, TO_LATTICE],
   [8.2, TO_HALL],
   [10.8, TO_SERENE],
-  [14.4, END],
+  [15.6, END],
 ]
 /** And the way out: backing away from the far mark, quickly at first and then settling. */
-const OUT_FROM = 14.4
-const OUT_TO = 15.7
+const OUT_FROM = 15.6
+const OUT_TO = 16.9
 
 /**
  * When each project is shown, from where in the scroll to where: one in
@@ -136,12 +137,12 @@ const SHOWINGS: [number, number][] = [
 const CLOSE_OVER = 0.3
 const LET_GO_FROM = 0.72
 
-/** Near the end the camera goes on through everything still flying, and leaves it behind. */
-const LEAVE_FROM = 12.6
-const LEAVE_TO = 13.4
-/** Then, with the corridor to itself, it turns round to back out. */
-const ROUND_FROM = 13.4
-const ROUND_TO = 14.1
+/** Well into the last stretch the camera goes on through everything still flying, and leaves it behind. */
+const LEAVE_FROM = 13.5
+const LEAVE_TO = 14.3
+/** It has the corridor to itself for a while, and only just before the far end does it turn round to back out. */
+const ROUND_FROM = 15.05
+const ROUND_TO = 15.52
 
 /** How fast the wall streams past with the page still, in scene units a second, by stretch. */
 const CRUISE_MARBLE = 9
@@ -522,6 +523,11 @@ function Flight({ journey, work, onShow }: FlightProps) {
     scattered: 0,
     showing: -1,
     flew: false,
+    /** Whether a sheet is on its way to the camera or being held there, as the sound has it, and when each of its two sounds last played. */
+    coming: false,
+    held: false,
+    arrived: -1,
+    departed: -1,
   })
 
   useFrame(({ camera, size, viewport }, delta) => {
@@ -619,6 +625,30 @@ function Flight({ journey, work, onShow }: FlightProps) {
     if (announced !== s.showing) {
       s.showing = announced
       onShow(announced)
+    }
+
+    // A sheet is heard coming in, early in its approach, and heard going,
+    // once it has been held and starts to leave. Scrolling back up it
+    // comes in from where it went, which sounds as coming in too.
+    // Neither sound plays twice in quick succession.
+    if (showing < 0.12) {
+      s.coming = false
+    } else if (showing > 0.25 && !s.coming) {
+      s.coming = true
+      if (clock - s.arrived > 0.5) {
+        s.arrived = clock
+        music.sheet('arrive', sheets[shown]?.side ?? 1)
+      }
+    }
+    if (showing > 0.9) {
+      s.held = true
+    } else if (s.held && showing < 0.75) {
+      s.held = false
+      // Jumped away from altogether, it goes without a sound.
+      if (showing > 0.05 && clock - s.departed > 0.5) {
+        s.departed = clock
+        music.sheet('depart', sheets[shown]?.side ?? 1)
+      }
     }
 
     /** How far the camera has got in going on through the pieces, and in turning round after that. */

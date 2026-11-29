@@ -17,6 +17,11 @@ import { roomResponse, sound, type Rig } from '@/components/hero/sound'
  * - a slow, soft beat once well inside, which stops again for the calm
  *   stretch, where the pattern thins out too
  * - a rush of air that follows how fast the page is being scrolled
+ *
+ * It also marks each project being shown: a breath of air and three
+ * rising bells as the sheet comes to the camera, and the air falling
+ * away with two bells coming down as it goes. The bells are notes of
+ * whatever chord is sounding.
  */
 
 const BEATS_A_MINUTE = 92
@@ -72,6 +77,12 @@ export type Score = {
   set(presence: number, depth: number, rush: number, calm: number, level: number): void
   /** Writes out every note due before the given time. Called on a timer while the music plays. */
   advance(until: number): void
+  /**
+   * The sound of a sheet coming to the camera, or of it going.
+   *
+   * @param side which way it goes off, -1 for left and 1 for right. Only the going uses it.
+   */
+  sheet(move: 'arrive' | 'depart', side: number): void
   stop(): void
 }
 
@@ -191,6 +202,15 @@ export function createScore(rig: Rig, startAt = rig.context.currentTime + 0.06):
   airLevel.connect(hall)
   voices.push(air)
 
+  // The sounds that mark a sheet coming and going ring on in the hall more than anything else does.
+  const marks = context.createGain()
+  marks.gain.value = 1
+  marks.connect(out)
+  const markToHall = context.createGain()
+  markToHall.gain.value = 0.9
+  marks.connect(markToHall)
+  markToHall.connect(hall)
+
   for (const voice of voices) voice.start(startAt)
 
   const pluck = (pitch: number, time: number, level: number) => {
@@ -251,6 +271,67 @@ export function createScore(rig: Rig, startAt = rig.context.currentTime + 0.06):
     source.onended = () => shape.disconnect()
   }
 
+  // A small, clear bell: one tone, a fainter one an octave over it, and a trace higher still.
+  const bell = (pitch: number, time: number, level: number, pan: number, ring: number) => {
+    const shape = context.createGain()
+    shape.gain.setValueAtTime(0, time)
+    shape.gain.linearRampToValueAtTime(level, time + 0.012)
+    shape.gain.exponentialRampToValueAtTime(0.0001, time + ring)
+    const side = context.createStereoPanner()
+    side.pan.value = pan
+    shape.connect(side)
+    side.connect(marks)
+
+    for (const [multiple, amount] of [
+      [1, 1],
+      [2, 0.22],
+      [3.01, 0.05],
+    ] as const) {
+      const tone = context.createOscillator()
+      tone.frequency.value = pitch * multiple
+      const part = context.createGain()
+      part.gain.value = amount
+      tone.connect(part)
+      part.connect(shape)
+      tone.start(time)
+      tone.stop(time + ring + 0.05)
+      if (multiple === 1) tone.onended = () => side.disconnect()
+    }
+  }
+
+  // A breath of air whose pitch rises or falls as it passes, and which can cross from one side to the other.
+  const breathe = (
+    time: number,
+    pitch: [from: number, to: number],
+    over: number,
+    level: number,
+    swell: number,
+    pan: number,
+  ) => {
+    const source = context.createBufferSource()
+    source.buffer = rig.noise
+    source.loop = true
+    const narrow = context.createBiquadFilter()
+    narrow.type = 'bandpass'
+    narrow.Q.value = 1.1
+    narrow.frequency.setValueAtTime(pitch[0], time)
+    narrow.frequency.exponentialRampToValueAtTime(pitch[1], time + over)
+    const shape = context.createGain()
+    shape.gain.setValueAtTime(0, time)
+    shape.gain.linearRampToValueAtTime(level, time + swell)
+    shape.gain.exponentialRampToValueAtTime(0.0001, time + over + 0.3)
+    const side = context.createStereoPanner()
+    side.pan.setValueAtTime(0, time)
+    side.pan.linearRampToValueAtTime(pan, time + over)
+    source.connect(narrow)
+    narrow.connect(shape)
+    shape.connect(side)
+    side.connect(marks)
+    source.start(time, Math.random() * 0.5)
+    source.stop(time + over + 0.35)
+    source.onended = () => side.disconnect()
+  }
+
   const play = (step: number, time: number) => {
     const at = step % STEPS_A_BAR
     const bar = Math.floor(step / STEPS_A_BAR)
@@ -308,6 +389,27 @@ export function createScore(rig: Rig, startAt = rig.context.currentTime + 0.06):
         play(state.step, state.time)
         state.step += 1
         state.time += STEP
+      }
+    },
+
+    sheet(move, side) {
+      const now = context.currentTime + 0.03
+      // The chord sounding now, which is a little behind the one being written out.
+      const sounding = Math.max(0, state.step - Math.max(0, state.time - now) / STEP)
+      const bar = Math.floor(sounding / STEPS_A_BAR)
+      const notes = chords[Math.floor(bar / BARS_A_CHORD) % chords.length]!.plucked
+
+      if (move === 'arrive') {
+        // The air rises to meet it, and three bells climb to land as it settles.
+        breathe(now, [320, 2600], 0.7, 0.13, 0.55, 0)
+        bell(notes[1]! * 2, now + 0.4, 0.15, -0.25, 1.6)
+        bell(notes[2]! * 2, now + 0.5, 0.16, 0.1, 1.7)
+        bell(notes[4]! * 2, now + 0.62, 0.19, 0.3, 2.2)
+      } else {
+        // The air falls away to the side it leaves by, and two bells come down after it.
+        breathe(now, [2300, 280], 0.6, 0.16, 0.07, side * 0.8)
+        bell(notes[3]! * 2, now + 0.02, 0.15, side * 0.2, 1.3)
+        bell(notes[1]! * 2, now + 0.17, 0.13, side * 0.5, 1.5)
       }
     },
 
@@ -376,5 +478,10 @@ export const music = {
     }
 
     playing.set(presence, depth, rush, calm, level)
+  },
+
+  /** Marks a sheet coming to the camera or going, if the music is playing. */
+  sheet(move: 'arrive' | 'depart', side: number) {
+    playing?.sheet(move, side)
   },
 }

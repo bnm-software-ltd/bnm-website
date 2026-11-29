@@ -4,7 +4,7 @@
  */
 
 /** How many screens of scrolling the section holds its scene still for. */
-export const SCREENS = 16.1
+export const SCREENS = 17.3
 
 /** Written by the section and read by the scene every frame. */
 export type Journey = {

@@ -70,8 +70,8 @@ stretches, each running into the next:
 - a bright, still corridor in one soft colour, lit through leaning doorways, which fades into
   mist at its far end
 
-At the end of the last one the camera turns to look back the way it came, and it leaves by
-backing out through the opening in the logo's bowl, which is left standing as the logo.
+Just before the end of the last one the camera turns to look back the way it came, and it leaves
+by backing out through the opening in the logo's bowl, which is left standing as the logo.
 
 The hero's own pieces fly through it, in whatever shape and finish the hero is set to. They travel
 ahead of the camera and never keep still: each circles the middle of the tunnel, swings in and
@@ -93,7 +93,7 @@ knocked away tumbling, the sheet is shoved and tipped a little by the knock, and
 meet push each other apart. None of this uses the physics engine the hero does. It is a few
 lines of arithmetic in `PassageScene.tsx`, which is all that things following set paths need.
 
-The section in `src/components/passage/` is about seventeen screens tall and holds its scene in
+The section in `src/components/passage/` is about eighteen screens tall and holds its scene in
 view for all of that, so the scroll is what moves the camera. `SCREENS` in `journey.ts` sets the
 length, and the timings in `PassageScene.tsx` are written in screens.
 
@@ -109,8 +109,10 @@ goes straight from the statement to the work.
 There is music across the whole page: four chords going round, quiet everywhere except on the way
 through the logo, where it swells and gets brighter and busier the further in the camera is. It
 has a beat in the first two stretches of the tunnel, which stops for the last two, and a rush of
-air that follows how fast the page is scrolled. The hero adds two sounds of its own: a clink when
-pieces strike each other, and a low pulse on a click.
+air that follows how fast the page is scrolled. Each project shown in the tunnel is marked as
+well: a breath of air and three rising bells as its sheet comes to the camera, and the air falling
+away with two bells coming down as it goes, all in whatever chord is sounding. The hero adds two
+sounds of its own: a clink when pieces strike each other, and a low pulse on a click.
 
 `src/components/passage/score.ts` builds the music and `src/components/hero/sound.ts` the other
 two. All of it is made in the browser as it plays, and there are no audio files.
