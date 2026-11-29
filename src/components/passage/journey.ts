@@ -21,8 +21,8 @@ export type Journey = {
 }
 
 /**
- * Where the flight has got to, as the music needs to know it. All four
- * run from 0 to 1. The scene writes them while it is drawing, and the
+ * Where the flight has got to, as the music needs to know it. Each of
+ * them runs from 0 to 1. The scene writes them while it is drawing, and the
  * section sets them back to nothing when it is not.
  */
 export const flightSound = {
@@ -32,6 +32,8 @@ export const flightSound = {
   depth: 0,
   /** How fast the page is being scrolled. */
   rush: 0,
+  /** How far into the fast stretch it is. */
+  busy: 0,
   /** How far into the calm stretch it is. */
   calm: 0,
 }
@@ -40,5 +42,6 @@ export function quietFlightSound() {
   flightSound.near = 0
   flightSound.depth = 0
   flightSound.rush = 0
+  flightSound.busy = 0
   flightSound.calm = 0
 }

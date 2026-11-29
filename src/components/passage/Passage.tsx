@@ -8,7 +8,7 @@ import { useLive } from '@/lib/live'
 
 import { flightSound, quietFlightSound, SCREENS, type Journey } from './journey'
 import styles from './Passage.module.css'
-import { music } from './score'
+import { music, type Stage } from './score'
 
 // The scene shares the hero's large download, and is not asked for until the page is nearly at it.
 const Scene = dynamic(() => import('./PassageScene'), { ssr: false })
@@ -17,6 +17,8 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value))
 
 /** How much of the music is heard across the rest of the page, against how much in the tunnel. */
 const BED = 0.36
+
+const silence: Stage = { presence: 0, depth: 0, rush: 0, busy: 0, calm: 0 }
 
 /**
  * The way from the opening statement to the work. The mark comes back,
@@ -97,11 +99,17 @@ export function Passage() {
     // A hidden tab hears nothing.
     const conduct = window.setInterval(() => {
       if (document.hidden) {
-        music.update(0, 0, 0, 0)
+        music.update(silence)
         return
       }
-      const { near: close, depth, rush, calm } = flightSound
-      music.update(BED + (1 - BED) * close, depth * close, rush * close, calm * close)
+      const { near: close, depth, rush, busy, calm } = flightSound
+      music.update({
+        presence: BED + (1 - BED) * close,
+        depth: depth * close,
+        rush: rush * close,
+        busy: busy * close,
+        calm: calm * close,
+      })
     }, 150)
 
     element.addEventListener('pointermove', track, { passive: true })
@@ -129,7 +137,7 @@ export function Passage() {
       window.removeEventListener('scroll', measure)
       window.removeEventListener('resize', measure)
       quietFlightSound()
-      music.update(0, 0, 0, 0)
+      music.update(silence)
     }
   }, [live])
 
