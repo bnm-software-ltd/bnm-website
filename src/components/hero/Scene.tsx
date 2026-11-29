@@ -40,6 +40,7 @@ import {
 import { palette } from '@/lib/palette'
 
 import {
+  lacquers,
   MARK_DEPTH,
   MARK_TILT,
   markGeometry,
@@ -210,34 +211,6 @@ const finishes: Record<PieceFinish, MeshStandardMaterial> = {
   glossSoft: lacquer(0.24),
   glossSofter: lacquer(0.4),
 }
-
-/**
- * The lacquer mix, dealt so the duller pieces are spread through the
- * pile: twelve in twenty fully polished, five a little duller, three
- * duller again.
- */
-const lacquers: PieceFinish[] = [
-  'gloss',
-  'gloss',
-  'glossSoft',
-  'gloss',
-  'glossSofter',
-  'gloss',
-  'gloss',
-  'glossSoft',
-  'gloss',
-  'gloss',
-  'glossSofter',
-  'gloss',
-  'glossSoft',
-  'gloss',
-  'gloss',
-  'glossSoft',
-  'gloss',
-  'glossSofter',
-  'gloss',
-  'glossSoft',
-]
 
 export default function Scene({ pointer, release, paused, onReady }: Props) {
   return (

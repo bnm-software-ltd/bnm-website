@@ -217,6 +217,34 @@ export type PieceShape = keyof typeof pieces
 export type PieceFinish =
   'matteLight' | 'matteDark' | 'chrome' | 'satin' | 'gloss' | 'glossSoft' | 'glossSofter'
 
+/**
+ * The lacquer mix, dealt so the duller pieces are spread through the
+ * pile: twelve in twenty fully polished, five a little duller, three
+ * duller again.
+ */
+export const lacquers: PieceFinish[] = [
+  'gloss',
+  'gloss',
+  'glossSoft',
+  'gloss',
+  'glossSofter',
+  'gloss',
+  'gloss',
+  'glossSoft',
+  'gloss',
+  'gloss',
+  'glossSofter',
+  'gloss',
+  'glossSoft',
+  'gloss',
+  'gloss',
+  'glossSoft',
+  'gloss',
+  'glossSofter',
+  'gloss',
+  'glossSoft',
+]
+
 export type PieceSpec = {
   shape: PieceShape
   finish: PieceFinish
