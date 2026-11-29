@@ -10,4 +10,8 @@
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page",
   },
+  // Cloudflare builds a preview of every branch, and will not without
+  // this block. It is empty because a preview needs nothing the site
+  // itself does not.
+  "previews": {},
 }
