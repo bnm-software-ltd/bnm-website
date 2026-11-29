@@ -301,12 +301,28 @@ export function Tuner() {
               onChange={(clinkLevel) => set({ clinkLevel })}
             />
             <Slide
+              label="Clink pitch"
+              value={tune.clinkPitch}
+              min={0.4}
+              max={2}
+              step={0.05}
+              onChange={(clinkPitch) => set({ clinkPitch })}
+            />
+            <Slide
               label="Click pulse"
               value={tune.pulseLevel}
               min={0}
               max={2}
               step={0.05}
               onChange={(pulseLevel) => set({ pulseLevel })}
+            />
+            <Slide
+              label="Pulse grit"
+              value={tune.pulseGrit}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(pulseGrit) => set({ pulseGrit })}
             />
           </fieldset>
 

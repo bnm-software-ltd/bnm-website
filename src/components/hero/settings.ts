@@ -57,6 +57,10 @@ export type Settings = {
   clinkLevel: number
   /** The low pulse on a click, against the rest. */
   pulseLevel: number
+  /** A multiplier on the note every clink rings at. Under 1 is deeper. */
+  clinkPitch: number
+  /** How harsh the pulse is, 0 to 1. */
+  pulseGrit: number
 }
 
 /**
@@ -96,6 +100,8 @@ export const defaults: Settings = {
   volume: 0.7,
   clinkLevel: 1,
   pulseLevel: 1,
+  clinkPitch: 1,
+  pulseGrit: 0.7,
 }
 
 const STORAGE_KEY = 'scene-settings-2'
