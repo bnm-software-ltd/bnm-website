@@ -39,3 +39,8 @@
 .small > :first-child {
   margin-right: auto;
 }
+
+/* Where the sound button is shown, it has the corner, and the last line stops short of it. */
+:global(body:has([data-sound-toggle])) .small {
+  padding-right: 6.25rem;
+}

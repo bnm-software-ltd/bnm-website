@@ -1,0 +1,23 @@
+.toggle {
+  position: fixed;
+  right: var(--gutter);
+  /* Its text sits on the same line as the foot of the hero and the last line of the footer. */
+  bottom: calc(var(--gutter) - 0.15em - 1px);
+  z-index: 5;
+  padding: 0 0 0.15em;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  background: none;
+  color: var(--dim-blend);
+  font: inherit;
+  font-size: var(--step--1);
+  line-height: 1.5;
+  white-space: nowrap;
+  mix-blend-mode: difference;
+  cursor: pointer;
+}
+
+.toggle:hover,
+.toggle[aria-pressed='true'] {
+  color: var(--fore-blend);
+}

@@ -42,7 +42,9 @@
 .foot {
   position: relative;
   display: flex;
-  align-items: baseline;
+  /* Lined up on the last line of the tagline, which is the line the sound button in the corner sits on. */
+  align-items: flex-end;
+  align-items: last baseline;
   justify-content: space-between;
   gap: var(--space-m);
   padding: var(--gutter);
@@ -58,37 +60,18 @@
   line-height: 1.2;
 }
 
-.aside {
-  display: flex;
-  flex: none;
-  align-items: baseline;
-  gap: var(--space-m);
-  white-space: nowrap;
-}
-
-/* The one thing in the foot that can be pressed. */
-.sound {
-  padding: 0 0 0.15em;
-  border: 0;
-  border-bottom: 1px solid currentColor;
-  background: none;
-  color: var(--dim-blend);
-  font: inherit;
-  font-size: var(--step--1);
-  cursor: pointer;
-  pointer-events: auto;
-}
-
-.sound:hover,
-.sound[aria-pressed='true'] {
-  color: var(--fore-blend);
-}
-
 .cue {
   position: relative;
+  flex: none;
   padding-right: 3.25rem;
+  white-space: nowrap;
   color: var(--dim-blend);
   font-size: var(--step--1);
+}
+
+/* Leaves the corner clear for the sound button, which is fixed there. */
+.cue[data-beside-sound='true'] {
+  margin-right: 6.25rem;
 }
 
 /* A short rule that keeps pointing down the page. */

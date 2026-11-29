@@ -3,6 +3,7 @@ import { Passage } from '@/components/passage/Passage'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 import { SmoothScroll } from '@/components/SmoothScroll'
+import { SoundToggle } from '@/components/SoundToggle'
 import { Statement } from '@/components/statement/Statement'
 import { Work } from '@/components/work/Work'
 import { statement, work } from '@/content/home'
@@ -19,6 +20,7 @@ export default function Home() {
         <Work items={work} />
       </main>
       <SiteFooter />
+      <SoundToggle />
     </>
   )
 }

@@ -2,13 +2,12 @@
 
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import dynamic from 'next/dynamic'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 
-import { sound, useSoundState } from '@/components/hero/sound'
 import { useLive } from '@/lib/live'
 
+import { flightSound, quietFlightSound, SCREENS, type Journey } from './journey'
 import styles from './Passage.module.css'
-import type { Journey } from './PassageScene'
 import { music } from './score'
 
 // The scene shares the hero's large download, and is not asked for until the page is nearly at it.
@@ -16,17 +15,24 @@ const Scene = dynamic(() => import('./PassageScene'), { ssr: false })
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
 
-const soundLabel = { off: 'Sound off', waiting: 'Turn sound on', on: 'Sound on' } as const
+/** How much of the music is heard across the rest of the page, against how much in the tunnel. */
+const BED = 0.36
 
 /**
  * The way from the opening statement to the work. The mark comes back,
  * turns once as the page scrolls, tips its top towards the camera, and
- * the camera goes in through it and down a tunnel of moving colour.
+ * the camera goes in through it. Inside is a tunnel in three stretches:
+ * marbled colour, a lattice of lines of light, and a calm hall. It ends
+ * by backing out through the opening in the mark's bowl, to leave the
+ * mark standing as the logo.
  *
- * The section is several screens tall and holds its scene still in view
- * for all of that, so the scroll is what moves the camera. Anyone who has
+ * The section is many screens tall and holds its scene still in view for
+ * all of that, so the scroll is what moves the camera. Anyone who has
  * asked for reduced motion, or has no WebGL, does not get the section at
  * all: the page goes straight from the statement to the work.
+ *
+ * It also keeps the music going. That plays quietly across the whole
+ * page, and swells and changes with the flight.
  */
 export function Passage() {
   const section = useRef<HTMLElement>(null)
@@ -44,7 +50,6 @@ export function Passage() {
   const [ready, setReady] = useState(false)
 
   const live = useLive()
-  const state = useSoundState()
 
   const onReady = useCallback(() => setReady(true), [])
 
@@ -58,10 +63,8 @@ export function Passage() {
       const { current } = journey
       current.enter = clamp((screen - bounds.top) / screen)
       current.progress = clamp(-bounds.top / Math.max(1, bounds.height - screen))
-      // The scene comes up out of the dark as the section arrives, and
-      // the sound button goes with the tunnel when that fades out.
+      // The scene comes up out of the dark as the section arrives.
       element.style.setProperty('--arrive', `${clamp(current.enter * 1.7 - 0.25)}`)
-      element.style.setProperty('--leave', `${clamp((0.97 - current.progress) / 0.07)}`)
     }
 
     const track = (event: PointerEvent) => {
@@ -70,7 +73,6 @@ export function Passage() {
       journey.current.active = true
     }
     const press = (event: PointerEvent) => {
-      if (event.target instanceof Element && event.target.closest('[data-scene-ignore]')) return
       track(event)
       journey.current.presses += 1
     }
@@ -79,10 +81,6 @@ export function Passage() {
     }
     const lift = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse') drop()
-    }
-    // A hidden tab stops drawing, so nothing would tell the music to stop.
-    const hide = () => {
-      if (document.hidden) music.update(0, 0, 0)
     }
 
     const loader = new IntersectionObserver(
@@ -95,6 +93,17 @@ export function Passage() {
     loader.observe(element)
     watcher.observe(element)
 
+    // A few times a second the music is told where the page has got to.
+    // A hidden tab hears nothing.
+    const conduct = window.setInterval(() => {
+      if (document.hidden) {
+        music.update(0, 0, 0, 0)
+        return
+      }
+      const { near: close, depth, rush, calm } = flightSound
+      music.update(BED + (1 - BED) * close, depth * close, rush * close, calm * close)
+    }, 150)
+
     element.addEventListener('pointermove', track, { passive: true })
     element.addEventListener('pointerdown', press, { passive: true })
     element.addEventListener('pointerup', lift, { passive: true })
@@ -102,16 +111,16 @@ export function Passage() {
     element.addEventListener('pointerleave', drop, { passive: true })
     window.addEventListener('scroll', measure, { passive: true })
     window.addEventListener('resize', measure, { passive: true })
-    document.addEventListener('visibilitychange', hide)
     measure()
 
-    // The section adds several screens of height. Anything further down
-    // the page that was measured before it existed is measured again.
+    // The section adds many screens of height. Anything further down the
+    // page that was measured before it existed is measured again.
     ScrollTrigger.refresh()
 
     return () => {
       loader.disconnect()
       watcher.disconnect()
+      window.clearInterval(conduct)
       element.removeEventListener('pointermove', track)
       element.removeEventListener('pointerdown', press)
       element.removeEventListener('pointerup', lift)
@@ -119,38 +128,28 @@ export function Passage() {
       element.removeEventListener('pointerleave', drop)
       window.removeEventListener('scroll', measure)
       window.removeEventListener('resize', measure)
-      document.removeEventListener('visibilitychange', hide)
-      music.update(0, 0, 0)
+      quietFlightSound()
+      music.update(0, 0, 0, 0)
     }
   }, [live])
 
-  // Out of view the scene stops drawing, so it is told here that the music should stop too.
+  // Out of view the scene stops drawing, so the music is taken back to its quiet level here.
   useEffect(() => {
-    if (!inView) music.update(0, 0, 0)
+    if (!inView) quietFlightSound()
   }, [inView])
 
   if (!live) return null
 
   return (
-    <section ref={section} className={styles.passage}>
-      <div className={styles.stage}>
-        <div className={styles.scene} data-ready={ready} aria-hidden="true">
+    <section
+      ref={section}
+      className={styles.passage}
+      style={{ '--screens': SCREENS + 1 } as CSSProperties}
+    >
+      <div className={styles.stage} aria-hidden="true">
+        <div className={styles.scene} data-ready={ready}>
           {near ? <Scene journey={journey} paused={!inView} onReady={onReady} /> : null}
         </div>
-
-        <button
-          type="button"
-          className={styles.sound}
-          data-scene-ignore
-          aria-pressed={state === 'on'}
-          onClick={() => {
-            // Pressing it is itself the leave a browser needs. If that is all that was missing, leave it on.
-            if (state === 'waiting') sound.unlock()
-            else sound.setMuted(state === 'on')
-          }}
-        >
-          {soundLabel[state]}
-        </button>
       </div>
     </section>
   )

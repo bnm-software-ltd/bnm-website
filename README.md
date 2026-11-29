@@ -61,29 +61,40 @@ the flat logo.
 ## The tunnel
 
 Between the opening statement and the work, the logo comes back, turns once as the page scrolls,
-tips its top towards the camera, and the camera goes in through it and down a tunnel of moving
-colour. The section in `src/components/passage/` is several screens tall and holds its scene in
-view for all of that, so the scroll is what moves the camera.
+tips its top towards the camera, and the camera goes in through it. Inside is a tunnel in three
+stretches, each running into the next: marbled colour, a fast lattice of lines of light, and a
+calm hall with tall windows. In the hall the camera turns to look back the way it came, and it
+leaves by backing out through the opening in the logo's bowl, which is left standing as the logo.
+
+The hero's own pieces float through it, in whatever shape and finish the hero is set to. A few
+stay together just ahead of the camera all the way, and the rest drift by. They move away from
+the pointer and scatter on a click.
+
+The section in `src/components/passage/` is about twelve screens tall and holds its scene in
+view for all of that, so the scroll is what moves the camera. `SCREENS` in `journey.ts` sets the
+length, and the timings in `PassageScene.tsx` are written in screens.
 
 The tunnel is not a model. `tunnel.ts` holds a shader that works out, for every pixel, where its
-line of sight meets the wall of a long bending tube and what colour the wall is there. Its colours
-are the colours of the hero's lights. The shards flying through it are black lacquer, like the
-hero's pieces, and mirror the wall.
+line of sight meets the wall of a long bending tube and what the wall looks like there. Its
+colours are the colours of the hero's lights.
 
 Anyone who has asked for reduced motion, or has no WebGL, does not get the section. Their page
 goes straight from the statement to the work.
 
 ## Sound
 
-The hero makes two sounds: a clink when pieces strike each other, and a low pulse on a click. The
-tunnel has music: four chords going round, which get brighter and busier the further in the camera
-is, with a rush of air that follows how fast the page is scrolled. `src/components/hero/sound.ts`
-builds the first two and `src/components/passage/score.ts` the music. All of it is made in the
-browser as it plays, and there are no audio files.
+There is music across the whole page: four chords going round, quiet everywhere except on the way
+through the logo, where it swells and gets brighter and busier the further in the camera is. It
+has a beat in the first two stretches of the tunnel, which stops for the calm one, and a rush of
+air that follows how fast the page is scrolled. The hero adds two sounds of its own: a clink when
+pieces strike each other, and a low pulse on a click.
+
+`src/components/passage/score.ts` builds the music and `src/components/hero/sound.ts` the other
+two. All of it is made in the browser as it plays, and there are no audio files.
 
 Browsers only allow sound after a click, tap or key press, so the page is silent until then. The
-"Sound on" button at the foot of the hero, and again in the corner of the tunnel, turns it off,
-and the choice is remembered.
+sound button stays in the bottom right corner of the screen all the way down the page, and the
+choice is remembered.
 
 ## Deploying
 

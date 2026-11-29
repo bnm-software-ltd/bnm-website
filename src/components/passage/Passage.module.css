@@ -1,15 +1,15 @@
 /*
- * The section is much taller than the screen, and the stage inside it
- * stays put while the page scrolls through. How far through is what
+ * The section is many times taller than the screen, and the stage inside
+ * it stays put while the page scrolls through. How far through is what
  * drives the scene.
  */
 .passage {
   --arrive: 0;
-  --leave: 1;
 
   position: relative;
-  height: 620vh;
-  height: 620lvh;
+  /* One screen for the stage itself, and one for each screen of scrolling it is held for. */
+  height: calc(var(--screens) * 100vh);
+  height: calc(var(--screens) * 100lvh);
 }
 
 .stage {
@@ -31,25 +31,4 @@
 
 .scene[data-ready='true'] {
   opacity: var(--arrive);
-}
-
-.sound {
-  position: absolute;
-  bottom: var(--gutter);
-  left: var(--gutter);
-  padding: 0 0 0.15em;
-  border: 0;
-  border-bottom: 1px solid currentColor;
-  background: none;
-  color: var(--dim-blend);
-  font: inherit;
-  font-size: var(--step--1);
-  mix-blend-mode: difference;
-  opacity: calc(var(--arrive) * var(--leave));
-  cursor: pointer;
-}
-
-.sound:hover,
-.sound[aria-pressed='true'] {
-  color: var(--fore-blend);
 }

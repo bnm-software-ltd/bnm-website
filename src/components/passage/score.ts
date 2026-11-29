@@ -2,16 +2,20 @@ import { settings } from '@/components/hero/settings'
 import { roomResponse, sound, type Rig } from '@/components/hero/sound'
 
 /**
- * The music for the flight through the mark. Like the scene's other
- * sounds it is made in the browser as it plays, and there is no audio
- * file. It is four chords, held for two bars each and going round for as
- * long as the section is in view:
+ * The site's music. Like the scenes' other sounds it is made in the
+ * browser as it plays, and there is no audio file. It is four chords,
+ * held for two bars each and going round for as long as the page is
+ * open with the sound on.
  *
- * - a soft pad that is always there, dull at first and brighter the
- *   deeper in the camera is
- * - a low note under it that arrives as the mark tips over
- * - a pattern of plucked notes that comes in on the way into the tunnel
- * - a slow, soft beat once well inside
+ * Across most of the page it is quiet: a soft, dull pad with two notes a
+ * bar over it. On the way through the mark it swells, and more comes in
+ * the deeper the camera goes:
+ *
+ * - the pad brightens
+ * - a low note arrives under it as the mark tips over
+ * - a pattern of plucked notes comes in on the way into the tunnel
+ * - a slow, soft beat once well inside, which stops again for the calm
+ *   stretch, where the pattern thins out too
  * - a rush of air that follows how fast the page is being scrolled
  */
 
@@ -62,9 +66,10 @@ export type Score = {
    * @param presence how much of the music should be heard at all
    * @param depth how far into the flight the camera is
    * @param rush how fast the page is being scrolled
+   * @param calm how far into the calm stretch it is
    * @param level the music's loudness against the other sounds
    */
-  set(presence: number, depth: number, rush: number, level: number): void
+  set(presence: number, depth: number, rush: number, calm: number, level: number): void
   /** Writes out every note due before the given time. Called on a timer while the music plays. */
   advance(until: number): void
   stop(): void
@@ -72,7 +77,7 @@ export type Score = {
 
 export function createScore(rig: Rig, startAt = rig.context.currentTime + 0.06): Score {
   const { context } = rig
-  const state = { depth: 0, step: 0, time: startAt }
+  const state = { depth: 0, calm: 0, step: 0, time: startAt }
   const voices: AudioScheduledSourceNode[] = []
 
   // Everything goes through one level, and some of it on into a long, dark hall.
@@ -261,15 +266,19 @@ export function createScore(rig: Rig, startAt = rig.context.currentTime + 0.06):
       low.frequency.setTargetAtTime(chord.low, time, 0.18)
     }
 
-    const plucking = smoothstep(0.22, 0.75, state.depth)
+    // In the calm stretch the pattern thins out and the beat stops.
+    const plucking = smoothstep(0.22, 0.75, state.depth) * (1 - 0.5 * state.calm)
     const note = pattern[at]!
-    if (note >= 0 && plucking > 0.02) {
+    if (note >= 0 && plucking > 0.02 && (state.calm < 0.5 || at % 4 === 0 || at === 7)) {
       // Every other bar it goes up an octave for the second half.
       const lift = bar % 2 === 1 && at >= 8 ? 2 : 1
       pluck(chord.plucked[note]! * lift, time, 0.14 * plucking)
+    } else if (plucking <= 0.02 && (at === 0 || at === 10)) {
+      // Away from the tunnel there is only the pad, and two soft notes a bar over it.
+      pluck(chord.plucked[at === 0 ? 1 : 3]!, time, 0.06)
     }
 
-    const beating = smoothstep(0.55, 0.95, state.depth)
+    const beating = smoothstep(0.55, 0.95, state.depth) * (1 - state.calm)
     if (beating > 0.02) {
       if (at % 4 === 0) beat(time, 0.26 * beating)
       if (at % 4 === 2) tick(time, 0.05 * beating)
@@ -277,9 +286,10 @@ export function createScore(rig: Rig, startAt = rig.context.currentTime + 0.06):
   }
 
   return {
-    set(presence, depth, rush, level) {
+    set(presence, depth, rush, calm, level) {
       const now = context.currentTime
       state.depth = depth
+      state.calm = calm
       out.gain.setTargetAtTime(presence * level, now, 0.45)
       dull.frequency.setTargetAtTime(520 + 2600 * depth ** 1.5, now, 0.6)
       lowLevel.gain.setTargetAtTime(0.12 * smoothstep(0.05, 0.5, depth), now, 0.6)
@@ -339,13 +349,13 @@ export const music = {
    * a presence of 0 when it is not. Starts the music if it should be
    * playing and is not, and shuts it down once it has been silent a while.
    */
-  update(presence: number, depth: number, rush: number) {
+  update(presence: number, depth: number, rush: number, calm: number) {
     const rig = sound.rig()
     const level = settings.get().musicLevel
 
     if (!rig || level <= 0 || presence <= 0.002) {
       if (playing && closing === undefined) {
-        playing.set(0, depth, 0, level)
+        playing.set(0, depth, 0, calm, level)
         // Kept running in silence for a moment, in case it is wanted again straight away.
         closing = window.setTimeout(close, 2500)
       }
@@ -365,6 +375,6 @@ export const music = {
       playing = score
     }
 
-    playing.set(presence, depth, rush, level)
+    playing.set(presence, depth, rush, calm, level)
   },
 }

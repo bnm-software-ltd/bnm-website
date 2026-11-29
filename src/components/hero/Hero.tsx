@@ -9,7 +9,7 @@ import { site } from '@/lib/site'
 
 import styles from './Hero.module.css'
 import type { Pointer } from './Scene'
-import { sound, useMuted } from './sound'
+import { sound } from './sound'
 import { Tuner } from './Tuner'
 
 // The 3D scene is a large download, so it arrives after the page has painted.
@@ -43,7 +43,6 @@ export function Hero() {
 
   const live = useLive()
   const tuning = useTuning()
-  const muted = useMuted()
 
   const onReady = useCallback(() => setReady(true), [])
 
@@ -124,20 +123,10 @@ export function Hero() {
 
       <div className={styles.foot}>
         <h1 className={styles.tagline}>{site.tagline}</h1>
-        <div className={styles.aside}>
-          {live ? (
-            <button
-              type="button"
-              className={styles.sound}
-              data-scene-ignore
-              aria-pressed={!muted}
-              onClick={() => sound.setMuted(!muted)}
-            >
-              {muted ? 'Sound off' : 'Sound on'}
-            </button>
-          ) : null}
-          <p className={styles.cue}>Scroll</p>
-        </div>
+        {/* The sound button sits in the corner beyond this, fixed to the screen. */}
+        <p className={styles.cue} data-beside-sound={live}>
+          Scroll
+        </p>
       </div>
 
       {live && tuning ? <Tuner /> : null}
