@@ -52,8 +52,8 @@ import { flightSound, SCREENS, type Journey } from './journey'
 import {
   centreAt,
   END,
+  endLight,
   hallAt,
-  hallLight,
   hole,
   insideMaterial,
   latticeAt,
@@ -63,9 +63,11 @@ import {
   mouthMaterial,
   pieceMaterial,
   RADIUS,
+  sereneAt,
   sheetMaterial,
   TO_HALL,
   TO_LATTICE,
+  TO_SERENE,
   uniforms,
   viewGeometry,
   wayOutGeometry,
@@ -88,6 +90,7 @@ const FOV = 32
 const FOV_MARBLE = 68
 const FOV_LATTICE = 76
 const FOV_HALL = 54
+const FOV_SERENE = 60
 /** While a project is being shown the view closes in on it, less so on a tall screen. */
 const FOV_SHOWING = 44
 const FOV_SHOWING_TALL = 60
@@ -105,45 +108,46 @@ const CROSS = screens(2.39)
 
 /**
  * Then the flight: how far down the tunnel the camera is at each point
- * in the scroll. The hall is taken slowest.
+ * in the scroll. The last two stretches are taken slowest.
  */
 const flight: [number, number][] = [
   [2.39, 0],
   [5.3, TO_LATTICE],
   [8.2, TO_HALL],
-  [13, END],
+  [10.8, TO_SERENE],
+  [14.4, END],
 ]
 /** And the way out: backing away from the far mark, quickly at first and then settling. */
-const OUT_FROM = 13
-const OUT_TO = 14.3
+const OUT_FROM = 14.4
+const OUT_TO = 15.7
 
 /**
  * When each project is shown, from where in the scroll to where: one in
- * the marbling, one in the lattice and two in the hall. Over each the
- * camera closes on a sheet, holds it in the middle of the view, and lets
- * it go by.
+ * each stretch. Over each the camera closes on a sheet, holds it in the
+ * middle of the view, and lets it go by.
  */
 const SHOWINGS: [number, number][] = [
   [3.45, 5],
   [6, 7.55],
   [8.75, 10.2],
-  [10.3, 11.7],
+  [11.3, 12.75],
 ]
 /** The share of a showing spent closing in, and where in it the letting go starts. */
 const CLOSE_OVER = 0.3
 const LET_GO_FROM = 0.72
 
-/** Near the end of the hall the camera goes on through everything still flying, and leaves it behind. */
-const LEAVE_FROM = 11.55
-const LEAVE_TO = 12.3
-/** Then, in the empty hall, it turns round to back out. */
-const ROUND_FROM = 12.3
-const ROUND_TO = 12.95
+/** Near the end the camera goes on through everything still flying, and leaves it behind. */
+const LEAVE_FROM = 12.6
+const LEAVE_TO = 13.4
+/** Then, with the corridor to itself, it turns round to back out. */
+const ROUND_FROM = 13.4
+const ROUND_TO = 14.1
 
 /** How fast the wall streams past with the page still, in scene units a second, by stretch. */
 const CRUISE_MARBLE = 9
 const CRUISE_LATTICE = 17
 const CRUISE_HALL = 2.6
+const CRUISE_SERENE = 1.5
 
 /** The same two materials as the mark in the hero: a face that gives off its own off-white, and lit edges. */
 const markMaterials = [
@@ -204,11 +208,15 @@ function travelAt(progress: number, pull: number) {
 // carry the project on their front. One at a time a sheet comes back to
 // the camera, turns to face it and is held there, and is then let go by.
 //
+// All of it is solid. A piece that meets a sheet is stopped by it and
+// knocked away, tumbling, and the sheet is shoved and tipped a little by
+// the knock. Two pieces that meet push each other apart.
+//
 // Nothing is ever made to appear or vanish. Everything flies in past the
 // camera from behind it as it enters. A sheet that has been shown goes by
-// to one side. Near the end of the hall the camera goes on through the
-// pieces that are left, and by the time it turns round to leave they are
-// a long way back down the tunnel and out of sight.
+// to one side. Near the end the camera goes on through the pieces that
+// are left, and by the time it turns round to leave they are a long way
+// back down the tunnel and out of sight.
 
 /** The pieces' size against their size in the hero. */
 const PIECE_SIZE = 0.46
@@ -217,7 +225,7 @@ const PIECES_NARROW = 24
 /** How far the camera travels while a piece flies in to its place. */
 const ARRIVE_OVER = 14
 /** How near the camera a piece may come before it is eased aside. */
-const CLEAR = 1.5
+const CLEAR = 1.9
 /** How near the pointer's line of sight a piece has to be to shy from it. */
 const SHY = 1.5
 /** The most a piece falls behind its place when the page is moving quickly. */
@@ -226,11 +234,17 @@ const SLACK = 1.8
 const ASIDE = 1.9
 
 /** What the scene remembers about each piece from one frame to the next. */
-const MEMORY = 10
+const MEMORY = 11
 const PUSH = 0
 const SPEED = 3
 const TURN = 6
 const TRAILING = 9
+const KNOCKED = 10
+
+/** Half a sheet's size each way, for telling what has run into it. */
+const SHEET_HALF = [SHEET.width / 2, SHEET.height / 2, SHEET.depth / 2] as const
+/** No piece further from a sheet's middle than this can be touching it. */
+const SHEET_NEAR = Math.hypot(SHEET.width, SHEET.height) / 2 + 1.2
 
 /** How each finish behaves in the tunnel: how strongly it mirrors, how far it is rubbed back, how pale it is. */
 const looks: Record<PieceFinish, [number, number, number]> = {
@@ -268,6 +282,10 @@ type Floater = Flyer & {
   scale: number
   /** Its turn, 0 first and 1 last, to be left behind at the end. The nearest go first. */
   order: number
+  /** Half its size along each of its own three directions, for what it runs into. */
+  half: [number, number, number]
+  /** How much room it takes among the other pieces, as if it were round. */
+  girth: number
 }
 
 type Sheet = Flyer & {
@@ -283,6 +301,7 @@ type FloaterSet = {
 }
 
 const TURN_ROUND = Math.PI * 2
+const extent = new Vector3()
 
 function dealFloaters(shape: Settings['shape'], finish: Settings['finish'], narrow: boolean) {
   const random = seeded(53)
@@ -309,6 +328,8 @@ function dealFloaters(shape: Settings['shape'], finish: Settings['finish'], narr
       spin: [(random() - 0.5) * 1.3, (random() - 0.5) * 1.3, (random() - 0.5) * 0.8],
       keeps: 1.4 + 2.4 * random(),
       order: 0,
+      half: [0, 0, 0],
+      girth: 0,
     }
   })
 
@@ -330,6 +351,16 @@ function dealFloaters(shape: Settings['shape'], finish: Settings['finish'], narr
     set.items.push(floater)
     set.looks.push(...looks[ownFinish])
     byShape.set(ownShape, set)
+
+    const { geometry } = pieces[ownShape]
+    if (!geometry.boundingBox) geometry.computeBoundingBox()
+    const size = geometry.boundingBox!.getSize(extent)
+    floater.half = [
+      (size.x / 2) * floater.scale,
+      (size.y / 2) * floater.scale,
+      (size.z / 2) * floater.scale,
+    ]
+    floater.girth = ((floater.half[0] + floater.half[1] + floater.half[2]) / 3) * 1.1
   }
 
   return [...byShape].map(([ownShape, set]): FloaterSet => {
@@ -412,6 +443,12 @@ const turned = new Quaternion()
 const held = new Vector3()
 const letGo = new Vector3()
 const euler = new Euler()
+/** For working out what has run into a sheet: places and directions in the sheet's own measure and the piece's. */
+const within = new Vector3()
+const normal = new Vector3()
+const along3 = new Vector3()
+const sheetTurn = new Quaternion()
+const pieceTurn = new Quaternion()
 
 /** How wide the mark is, which is what has to fit across a narrow screen. */
 const MARK_WIDTH = (markSize.width / markSize.height) * MARK_HEIGHT
@@ -457,6 +494,19 @@ function Flight({ journey, work, onShow }: FlightProps) {
   /** For each piece and each sheet: how far it has been pushed off its place, how fast it is still going, how it has turned, and where it trails the camera. */
   const pieceMemory = useRef(new Float32Array(PIECES * MEMORY))
   const sheetMemory = useRef(new Float32Array(SHOWINGS.length * MEMORY))
+  /** Where each piece and each sheet was a frame ago, which is how fast each is going. */
+  const piecePlaces = useRef(new Float32Array(PIECES * 3))
+  const sheetPlaces = useRef(new Float32Array(SHOWINGS.length * 3))
+  const sheetSpeeds = useRef(new Float32Array(SHOWINGS.length * 3))
+  /** How far each sheet has been tipped by a knock, two ways, and how fast it is still tipping. */
+  const sheetTips = useRef(new Float32Array(SHOWINGS.length * 4))
+  /** The knocks each sheet has taken this frame: a shove, and a twist each of the two ways. */
+  const sheetBlows = useRef(new Float32Array(SHOWINGS.length * 5))
+  const girths = useMemo(() => {
+    const all = new Float32Array(PIECES)
+    for (const set of sets) for (const piece of set.items) all[piece.id] = piece.girth
+    return all
+  }, [sets])
 
   const state = useRef({
     clock: 0,
@@ -471,6 +521,7 @@ function Flight({ journey, work, onShow }: FlightProps) {
     handled: 0,
     scattered: 0,
     showing: -1,
+    flew: false,
   })
 
   useFrame(({ camera, size, viewport }, delta) => {
@@ -546,6 +597,7 @@ function Flight({ journey, work, onShow }: FlightProps) {
 
     const lined = latticeAt(along)
     const calm = hallAt(along)
+    const still = sereneAt(along)
     const depth = entered ? smooth(along / 22) : 0
 
     // Which project is being shown, if any, and how fully: 0 on the way to it and from it, 1 while it is held.
@@ -633,7 +685,11 @@ function Flight({ journey, work, onShow }: FlightProps) {
       const loose = depth * (1 - calm) * (1 - 0.7 * showing)
       lens.rotateZ(Math.sin(clock * 0.23) * 0.1 * loose - s.steerX * 0.12 * loose)
 
-      const wide = FOV_MARBLE + (FOV_LATTICE - FOV_MARBLE) * lined + (FOV_HALL - FOV_MARBLE) * calm
+      const wide =
+        FOV_MARBLE +
+        (FOV_LATTICE - FOV_MARBLE) * lined +
+        (FOV_HALL - FOV_MARBLE) * calm +
+        (FOV_SERENE - FOV_HALL) * still
       fov = MathUtils.lerp(FOV, wide, smooth((along - 0.5) / 13))
       fov = MathUtils.lerp(fov, close, showing) + s.surge * 9 * (1 - calm) * (1 - showing)
     } else {
@@ -655,7 +711,8 @@ function Flight({ journey, work, onShow }: FlightProps) {
     const cruise =
       CRUISE_MARBLE * (0.3 + 0.7 * depth) * (1 - lined - calm) +
       CRUISE_LATTICE * lined +
-      CRUISE_HALL * calm
+      CRUISE_HALL * calm * (1 - still) +
+      CRUISE_SERENE * still
     s.flow += step * (cruise * (1 - 0.45 * showing) + s.surge * 46 * (1 - calm))
     uniforms.uTime.value = clock
     uniforms.uFlow.value = s.flow
@@ -692,7 +749,7 @@ function Flight({ journey, work, onShow }: FlightProps) {
       spill.current.intensity = pouring * 4
     }
 
-    // On the way out the far mark is lit from the camera's side, and the hall's light spills from its opening.
+    // On the way out the far mark is lit from the camera's side, and the corridor's light spills from its opening.
     if (farKey.current) farKey.current.intensity = outside ? 2.2 : 0
     if (farSpill.current) farSpill.current.intensity = outside ? 2.4 * fade : 0
 
@@ -726,8 +783,138 @@ function Flight({ journey, work, onShow }: FlightProps) {
     const flying = entered && !outside && leaving < 1
     /** A wave that runs back through everything, so near and far do not move as one. */
     const wave = (ahead: number) => 0.7 * Math.sin(clock * 0.43 - ahead * 0.55)
+    // How fast a thing is going is where it is now against where it was a
+    // frame ago. On the first frame after a gap that tells nothing, so
+    // nothing is taken to have struck anything.
+    const moving = flying && s.flew
+    s.flew = flying
+
+    // The sheets first, because the pieces have to know where they are.
+    const kept = sheetMemory.current
+    const sheetWere = sheetPlaces.current
+    const sheetGoing = sheetSpeeds.current
+    const tips = sheetTips.current
+    const blows = sheetBlows.current
+    for (const [index, sheet] of sheets.entries()) {
+      const mesh = sheetMeshes.current[index]
+      if (!mesh) continue
+
+      const [from, to] = SHOWINGS[index]!
+      const through = (at - from) / (to - from)
+      // Once it has been let go it is behind the camera, where it is not drawn.
+      mesh.visible = entered && !outside && through < 1.2
+      if (!mesh.visible) continue
+
+      const mine = sheet.id * MEMORY
+      let trailing = kept[mine + TRAILING]!
+      trailing += (along - trailing) * (1 - Math.exp(-step * sheet.keeps))
+      kept[mine + TRAILING] = trailing
+      const behind = SLACK * Math.tanh((along - trailing) / SLACK)
+
+      // Until its turn it wanders with the pieces, further ahead and nearer the middle.
+      const a = Math.sin(clock * sheet.rates[0] + sheet.phase)
+      const c = Math.sin(clock * sheet.rates[2] + sheet.phase * 2.3)
+      const d = Math.sin(clock * sheet.rates[3] + sheet.phase * 0.6)
+      const lane = sheet.lane + clock * sheet.drift + 0.5 * a
+      const breadth = sheet.out + 0.12 * c
+      let z = along + sheet.ahead + 0.7 * d + wave(sheet.ahead) - behind
+      centreAt(z, middle)
+      const width = widthAt(z)
+      let x = middle.x + Math.cos(lane) * breadth * width
+      let y = middle.y + Math.sin(lane) * breadth * width * 0.8
+
+      const arriving = MathUtils.clamp((travelled - sheet.arrives) / ARRIVE_OVER, 0, 1)
+      if (arriving < 1) {
+        const settled = 1 - (1 - arriving) ** 3
+        x = MathUtils.lerp(eye.x + Math.cos(lane) * 1.7, x, settled)
+        y = MathUtils.lerp(eye.y + Math.sin(lane) * 1.36, y, settled)
+        z = MathUtils.lerp(eye.z - 3.5, z, settled)
+      }
+      mesh.position.set(x, y, z)
+
+      const turnX = kept[mine + TURN]! + sheet.spin[0] * step
+      const turnY = kept[mine + TURN + 1]! + sheet.spin[1] * step
+      const turnZ = kept[mine + TURN + 2]! + sheet.spin[2] * step
+      kept[mine + TURN] = turnX
+      kept[mine + TURN + 1] = turnY
+      kept[mine + TURN + 2] = turnZ
+      mesh.quaternion.setFromEuler(euler.set(sheet.phase + turnX, sheet.phase * 1.7 + turnY, turnZ))
+
+      if (through > 0) {
+        const nearing = smooth(through / CLOSE_OVER)
+        const going = smooth((through - LET_GO_FROM) / (1 - LET_GO_FROM)) ** 2
+
+        // Its turn: it comes back to the middle of the view, a little above
+        // centre, and hangs there, never quite still.
+        held
+          .copy(eye)
+          .addScaledVector(gaze, heldAt)
+          .addScaledVector(
+            upright,
+            heldAt * closeHalf * 0.08 + Math.sin(clock * 0.7 + sheet.phase) * 0.05,
+          )
+          .addScaledVector(sideways, Math.sin(clock * 0.5 + sheet.phase) * 0.06)
+        mesh.position.lerp(held, nearing)
+
+        // Then it is let go: off to one side, past the camera and away behind it.
+        if (going > 0) {
+          letGo
+            .copy(eye)
+            .addScaledVector(sideways, sheet.side * 2.3)
+            .addScaledVector(gaze, -3 - Math.max(0, through - 1) * 30)
+          mesh.position.lerp(letGo, going)
+        }
+
+        // It turns to face the camera, leaning with the pointer, and turns
+        // away again as it goes.
+        euler.set(
+          Math.sin(clock * 0.6 + sheet.phase) * 0.04 - s.steerY * 0.12,
+          -sheet.side * (0.12 + going) +
+            Math.sin(clock * 0.45 + sheet.phase) * 0.07 +
+            s.steerX * 0.18,
+          -0.03 * sheet.side,
+        )
+        turned.setFromEuler(euler).premultiply(facing)
+        mesh.quaternion.slerp(turned, smooth(through / (CLOSE_OVER * 0.8)))
+      }
+
+      // Whatever knocked into it last frame shoves it and tips it. It
+      // comes back from both, as if on a spring.
+      const blow = index * 5
+      const tip = index * 4
+      for (let axis = 0; axis < 3; axis += 1) {
+        let shove = kept[mine + PUSH + axis]!
+        let speed = kept[mine + SPEED + axis]! + blows[blow + axis]!
+        speed += (-shove * 7 - speed * 3.6) * step
+        shove += speed * step
+        kept[mine + PUSH + axis] = shove
+        kept[mine + SPEED + axis] = speed
+      }
+      mesh.position.x += kept[mine + PUSH]!
+      mesh.position.y += kept[mine + PUSH + 1]!
+      mesh.position.z += kept[mine + PUSH + 2]!
+      for (let axis = 0; axis < 2; axis += 1) {
+        let tipped = tips[tip + axis]!
+        let speed = tips[tip + 2 + axis]! + blows[blow + 3 + axis]!
+        speed += (-tipped * 9 - speed * 3.2) * step
+        tipped += speed * step
+        tips[tip + axis] = MathUtils.clamp(tipped, -0.6, 0.6)
+        tips[tip + 2 + axis] = speed
+      }
+      mesh.quaternion.multiply(turned.setFromEuler(euler.set(tips[tip]!, tips[tip + 1]!, 0)))
+      blows.fill(0, blow, blow + 5)
+
+      const was = index * 3
+      sheetGoing[was] = moving ? (mesh.position.x - sheetWere[was]!) / step : 0
+      sheetGoing[was + 1] = moving ? (mesh.position.y - sheetWere[was + 1]!) / step : 0
+      sheetGoing[was + 2] = moving ? (mesh.position.z - sheetWere[was + 2]!) / step : 0
+      sheetWere[was] = mesh.position.x
+      sheetWere[was + 1] = mesh.position.y
+      sheetWere[was + 2] = mesh.position.z
+    }
 
     const memory = pieceMemory.current
+    const were = piecePlaces.current
     for (const [index, set] of sets.entries()) {
       const mesh = meshes.current[index]
       if (!mesh) continue
@@ -736,6 +923,7 @@ function Flight({ journey, work, onShow }: FlightProps) {
 
       for (const [slot, piece] of set.items.entries()) {
         const mine = piece.id * MEMORY
+        const place3 = piece.id * 3
 
         // It follows the camera, but not at once.
         let trailing = memory[mine + TRAILING]!
@@ -810,6 +998,7 @@ function Flight({ journey, work, onShow }: FlightProps) {
         let speedX = memory[mine + SPEED]!
         let speedY = memory[mine + SPEED + 1]!
         let speedZ = memory[mine + SPEED + 2]!
+        let knocked = memory[mine + KNOCKED]! * Math.exp(-step * 1.6)
 
         // A spring draws it back to its place, and a shove from the pointer works against that.
         let pullX = -pushX * 3.2 - speedX * 2.6
@@ -832,6 +1021,29 @@ function Flight({ journey, work, onShow }: FlightProps) {
           s.scattered = clock
         }
 
+        // Where it was a frame ago, and from that how fast it is going.
+        const wasX = were[place3]!
+        const wasY = were[place3 + 1]!
+        const wasZ = were[place3 + 2]!
+
+        // Any other piece it has run into pushes it off, the harder the further in it is.
+        if (moving) {
+          for (let other = 0; other < were.length; other += 3) {
+            if (other === place3) continue
+            const overX = wasX - were[other]!
+            const overY = wasY - were[other + 1]!
+            const overZ = wasZ - were[other + 2]!
+            const room = piece.girth + girths[other / 3]!
+            const near = overX * overX + overY * overY + overZ * overZ
+            if (near >= room * room || near < 0.000001) continue
+            const gap = Math.sqrt(near)
+            const press = ((room - gap) * 30) / gap
+            pullX += overX * press
+            pullY += overY * press
+            pullZ += overZ * press
+          }
+        }
+
         speedX += pullX * step
         speedY += pullY * step
         speedZ += pullZ * step
@@ -839,16 +1051,115 @@ function Flight({ journey, work, onShow }: FlightProps) {
         pushY += speedY * step
         pushZ += speedZ * step
 
+        x += pushX
+        y += pushY
+        z += pushZ
+
+        // Tumbling, weightless: a little faster when it is on the move, and
+        // much faster for a while after a click or a knock. This is settled
+        // before it meets anything, because how far a piece reaches depends
+        // on which way it is turned.
+        const hurry =
+          1 +
+          0.5 * Math.abs(a) +
+          4 * knocked +
+          (s.scattered > 0 ? 5 * Math.exp(-(clock - s.scattered) * 1.5) : 0)
+        const turnX = memory[mine + TURN]! + piece.spin[0] * step * hurry
+        const turnY = memory[mine + TURN + 1]! + piece.spin[1] * step * hurry
+        const turnZ = memory[mine + TURN + 2]! + piece.spin[2] * step * hurry
+        memory[mine + TURN] = turnX
+        memory[mine + TURN + 1] = turnY
+        memory[mine + TURN + 2] = turnZ
+        dummy.rotation.set(piece.phase + turnX, piece.phase * 1.7 + turnY, turnZ)
+
+        // The sheets are solid. A piece that has got into one is put back
+        // outside it, the speed it came in with is turned round, and both
+        // of them feel the knock.
+        if (moving) {
+          pieceTurn.copy(dummy.quaternion).invert()
+          const goingX = (x - wasX) / step
+          const goingY = (y - wasY) / step
+          const goingZ = (z - wasZ) / step
+
+          for (let card = 0; card < sheets.length; card += 1) {
+            const sheet = sheetMeshes.current[card]
+            if (!sheet?.visible) continue
+
+            // The piece's middle, in the sheet's own measure.
+            within.set(x - sheet.position.x, y - sheet.position.y, z - sheet.position.z)
+            if (within.lengthSq() > SHEET_NEAR * SHEET_NEAR) continue
+            within.applyQuaternion(sheetTurn.copy(sheet.quaternion).invert())
+
+            // The nearest point of the sheet to it, and the line from there to the piece.
+            const touchX = MathUtils.clamp(within.x, -SHEET_HALF[0], SHEET_HALF[0])
+            const touchY = MathUtils.clamp(within.y, -SHEET_HALF[1], SHEET_HALF[1])
+            const touchZ = MathUtils.clamp(within.z, -SHEET_HALF[2], SHEET_HALF[2])
+            normal.set(within.x - touchX, within.y - touchY, within.z - touchZ)
+            let clearBy = normal.length()
+            if (clearBy < 0.00001) {
+              // Its middle is inside the sheet. It goes out through the nearer face.
+              normal.set(0, 0, within.z < 0 ? -1 : 1)
+              clearBy = Math.abs(within.z) - SHEET_HALF[2]
+            } else {
+              normal.divideScalar(clearBy)
+            }
+            /** How squarely the knock lands on the sheet's face, which is what tips it. */
+            const faceOn = normal.z
+            normal.applyQuaternion(sheet.quaternion)
+
+            // How far the piece itself reaches along that line, turned as it is.
+            along3.copy(normal).applyQuaternion(pieceTurn)
+            const reach =
+              Math.abs(along3.x) * piece.half[0] +
+              Math.abs(along3.y) * piece.half[1] +
+              Math.abs(along3.z) * piece.half[2]
+            const overlap = reach - clearBy
+            if (overlap <= 0) continue
+
+            x += normal.x * overlap
+            y += normal.y * overlap
+            z += normal.z * overlap
+            pushX += normal.x * overlap
+            pushY += normal.y * overlap
+            pushZ += normal.z * overlap
+
+            // How fast the two are closing along that line. Under 0 is towards each other.
+            const closing =
+              (goingX - sheetGoing[card * 3]!) * normal.x +
+              (goingY - sheetGoing[card * 3 + 1]!) * normal.y +
+              (goingZ - sheetGoing[card * 3 + 2]!) * normal.z
+            const inward = speedX * normal.x + speedY * normal.y + speedZ * normal.z
+            if (inward < 0) {
+              speedX -= normal.x * inward
+              speedY -= normal.y * inward
+              speedZ -= normal.z * inward
+            }
+            if (closing < -0.3) {
+              const struck = Math.min(-closing, 5)
+              speedX += normal.x * struck * 0.9
+              speedY += normal.y * struck * 0.9
+              speedZ += normal.z * struck * 0.9
+              knocked = Math.min(1.5, knocked + 0.3 + 0.25 * struck)
+
+              // The sheet is a good deal heavier than a piece.
+              const jolt = struck * 0.14 * (piece.scale / PIECE_SIZE)
+              const blow = card * 5
+              blows[blow] = blows[blow]! - normal.x * jolt
+              blows[blow + 1] = blows[blow + 1]! - normal.y * jolt
+              blows[blow + 2] = blows[blow + 2]! - normal.z * jolt
+              blows[blow + 3] = blows[blow + 3]! - touchY * faceOn * jolt * 1.5
+              blows[blow + 4] = blows[blow + 4]! + touchX * faceOn * jolt * 1.5
+            }
+          }
+        }
+
         memory[mine + PUSH] = pushX
         memory[mine + PUSH + 1] = pushY
         memory[mine + PUSH + 2] = pushZ
         memory[mine + SPEED] = speedX
         memory[mine + SPEED + 1] = speedY
         memory[mine + SPEED + 2] = speedZ
-
-        x += pushX
-        y += pushY
-        z += pushZ
+        memory[mine + KNOCKED] = knocked
 
         // Eased aside if it would otherwise pass through the camera.
         apart.set(x - eye.x, y - eye.y, z - eye.z)
@@ -861,108 +1172,16 @@ function Flight({ journey, work, onShow }: FlightProps) {
           z = eye.z + apart.z
         }
 
-        // Tumbling, weightless, a little faster when it is on the move and much faster for a while after a click.
-        const hurry =
-          1 + 0.5 * Math.abs(a) + (s.scattered > 0 ? 5 * Math.exp(-(clock - s.scattered) * 1.5) : 0)
-        const turnX = memory[mine + TURN]! + piece.spin[0] * step * hurry
-        const turnY = memory[mine + TURN + 1]! + piece.spin[1] * step * hurry
-        const turnZ = memory[mine + TURN + 2]! + piece.spin[2] * step * hurry
-        memory[mine + TURN] = turnX
-        memory[mine + TURN + 1] = turnY
-        memory[mine + TURN + 2] = turnZ
+        were[place3] = x
+        were[place3 + 1] = y
+        were[place3 + 2] = z
 
         dummy.position.set(x, y, z)
-        dummy.rotation.set(piece.phase + turnX, piece.phase * 1.7 + turnY, turnZ)
         dummy.scale.setScalar(piece.scale)
         dummy.updateMatrix()
         mesh.setMatrixAt(slot, dummy.matrix)
       }
       mesh.instanceMatrix.needsUpdate = true
-    }
-
-    const kept = sheetMemory.current
-    for (const [index, sheet] of sheets.entries()) {
-      const mesh = sheetMeshes.current[index]
-      if (!mesh) continue
-
-      const [from, to] = SHOWINGS[index]!
-      const through = (at - from) / (to - from)
-      // Once it has been let go it is behind the camera, where it is not drawn.
-      mesh.visible = entered && !outside && through < 1.2
-      if (!mesh.visible) continue
-
-      const mine = sheet.id * MEMORY
-      let trailing = kept[mine + TRAILING]!
-      trailing += (along - trailing) * (1 - Math.exp(-step * sheet.keeps))
-      kept[mine + TRAILING] = trailing
-      const behind = SLACK * Math.tanh((along - trailing) / SLACK)
-
-      // Until its turn it wanders with the pieces, further ahead and nearer the middle.
-      const a = Math.sin(clock * sheet.rates[0] + sheet.phase)
-      const c = Math.sin(clock * sheet.rates[2] + sheet.phase * 2.3)
-      const d = Math.sin(clock * sheet.rates[3] + sheet.phase * 0.6)
-      const lane = sheet.lane + clock * sheet.drift + 0.5 * a
-      const breadth = sheet.out + 0.12 * c
-      let z = along + sheet.ahead + 1.3 * d + wave(sheet.ahead) - behind
-      centreAt(z, middle)
-      const width = widthAt(z)
-      let x = middle.x + Math.cos(lane) * breadth * width
-      let y = middle.y + Math.sin(lane) * breadth * width * 0.8
-
-      const arriving = MathUtils.clamp((travelled - sheet.arrives) / ARRIVE_OVER, 0, 1)
-      if (arriving < 1) {
-        const settled = 1 - (1 - arriving) ** 3
-        x = MathUtils.lerp(eye.x + Math.cos(lane) * 1.7, x, settled)
-        y = MathUtils.lerp(eye.y + Math.sin(lane) * 1.36, y, settled)
-        z = MathUtils.lerp(eye.z - 3.5, z, settled)
-      }
-      mesh.position.set(x, y, z)
-
-      const turnX = kept[mine + TURN]! + sheet.spin[0] * step
-      const turnY = kept[mine + TURN + 1]! + sheet.spin[1] * step
-      const turnZ = kept[mine + TURN + 2]! + sheet.spin[2] * step
-      kept[mine + TURN] = turnX
-      kept[mine + TURN + 1] = turnY
-      kept[mine + TURN + 2] = turnZ
-      mesh.quaternion.setFromEuler(euler.set(sheet.phase + turnX, sheet.phase * 1.7 + turnY, turnZ))
-
-      if (through > 0) {
-        const nearing = smooth(through / CLOSE_OVER)
-        const going = smooth((through - LET_GO_FROM) / (1 - LET_GO_FROM)) ** 2
-
-        // Its turn: it comes back to the middle of the view, a little above
-        // centre, and hangs there, never quite still.
-        held
-          .copy(eye)
-          .addScaledVector(gaze, heldAt)
-          .addScaledVector(
-            upright,
-            heldAt * closeHalf * 0.08 + Math.sin(clock * 0.7 + sheet.phase) * 0.05,
-          )
-          .addScaledVector(sideways, Math.sin(clock * 0.5 + sheet.phase) * 0.06)
-        mesh.position.lerp(held, nearing)
-
-        // Then it is let go: off to one side, past the camera and away behind it.
-        if (going > 0) {
-          letGo
-            .copy(eye)
-            .addScaledVector(sideways, sheet.side * 2.3)
-            .addScaledVector(gaze, -3 - Math.max(0, through - 1) * 30)
-          mesh.position.lerp(letGo, going)
-        }
-
-        // It turns to face the camera, leaning with the pointer, and turns
-        // away again as it goes.
-        euler.set(
-          Math.sin(clock * 0.6 + sheet.phase) * 0.04 - s.steerY * 0.12,
-          -sheet.side * (0.12 + going) +
-            Math.sin(clock * 0.45 + sheet.phase) * 0.07 +
-            s.steerX * 0.18,
-          -0.03 * sheet.side,
-        )
-        turned.setFromEuler(euler).premultiply(facing)
-        mesh.quaternion.slerp(turned, smooth(through / (CLOSE_OVER * 0.8)))
-      }
     }
 
     // The music is told where things have got to.
@@ -1048,7 +1267,7 @@ function Flight({ journey, work, onShow }: FlightProps) {
           <pointLight
             ref={farSpill}
             position={[0, 0, END + 0.3]}
-            color={hallLight}
+            color={endLight}
             intensity={0}
             distance={4}
             decay={1.6}

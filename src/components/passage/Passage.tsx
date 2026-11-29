@@ -22,10 +22,11 @@ const BED = 0.36
 /**
  * The way from the opening statement to the work. The mark comes back,
  * turns once as the page scrolls, tips its top towards the camera, and
- * the camera goes in through it. Inside is a tunnel in three stretches:
- * marbled colour, a lattice of lines of light, and a calm hall. On the
- * way through, the projects are shown one at a time, each on a sheet
- * that comes to the camera and is named in the corner while it is there.
+ * the camera goes in through it. Inside is a tunnel in four stretches:
+ * marbled colour, a lattice of lines of light, a dark hall, and a bright,
+ * still corridor. On the way through, the projects are shown one at a
+ * time, each on a sheet that comes to the camera and is named in the
+ * corner while it is there.
  * It ends by backing out through the opening in the mark's bowl, to
  * leave the mark standing as the logo.
  *
