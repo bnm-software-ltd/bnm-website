@@ -453,11 +453,12 @@ export const sound = {
     if (rig.context.currentTime - lastClink < CLINK_GAP) return
     lastClink = rig.context.currentTime
     const tune = settings.get()
+    if (tune.clinkLevel <= 0) return
     playClink(rig, strength, pitch * tune.clinkPitch, pan, tune.clinkLevel)
   },
 
   pulse(pan: number) {
-    if (muted) return
+    if (muted || settings.get().pulseLevel <= 0) return
     const rig = running()
     // Some browsers only allow sound once the finger has lifted. Keep it for a moment.
     if (!rig) pulseWaiting = { pan, at: Date.now() }

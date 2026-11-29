@@ -90,18 +90,19 @@ export const defaults: Settings = {
   colourB: '#ff2e7e',
   orbs: 5,
   orbLight: 8,
-  wash: 1,
+  wash: 0.8,
   keyLight: 1600,
   fill: 1.56,
-  reflections: 0.54,
+  reflections: 0.64,
   haze: true,
   backdrop: 1.55,
 
+  // The sound is kept very low for now: the clinks barely there, the pulse off.
   volume: 0.7,
-  clinkLevel: 1,
-  pulseLevel: 1,
-  clinkPitch: 1,
-  pulseGrit: 0.7,
+  clinkLevel: 0.05,
+  pulseLevel: 0,
+  clinkPitch: 0.75,
+  pulseGrit: 0,
 }
 
 const STORAGE_KEY = 'scene-settings-2'
