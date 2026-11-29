@@ -8,6 +8,7 @@ import { site } from '@/lib/site'
 
 import styles from './Hero.module.css'
 import type { Pointer } from './Scene'
+import { sound, useMuted } from './sound'
 import { Tuner } from './Tuner'
 
 // The 3D scene is a large download, so it arrives after the page has painted.
@@ -67,9 +68,9 @@ function useTuning() {
   )
 }
 
-/** True for anything inside the settings panel, which the scene should not react to. */
+/** True for a control laid over the scene, which the scene itself should not react to. */
 const onPanel = (event: Event) =>
-  event.target instanceof Element && event.target.closest('[data-tuner]') !== null
+  event.target instanceof Element && event.target.closest('[data-scene-ignore]') !== null
 
 export function Hero() {
   const section = useRef<HTMLElement>(null)
@@ -82,6 +83,7 @@ export function Hero() {
   const still = useMediaQuery(reducedMotion)
   const live = useCanRender() && !still
   const tuning = useTuning()
+  const muted = useMuted()
 
   const onReady = useCallback(() => setReady(true), [])
 
@@ -100,10 +102,15 @@ export function Hero() {
       pointer.current.active = true
     }
     const press = (event: PointerEvent) => {
+      // Any press is the visitor's leave to make a sound, wherever it lands.
+      sound.unlock()
       if (onPanel(event)) return
       track(event)
       const inside = Math.abs(pointer.current.x) <= 1 && Math.abs(pointer.current.y) <= 1
-      if (inside) pointer.current.presses += 1
+      if (inside) {
+        pointer.current.presses += 1
+        sound.pulse(pointer.current.x)
+      }
     }
     const drop = () => {
       pointer.current.active = false
@@ -121,6 +128,9 @@ export function Hero() {
     window.addEventListener('pointermove', track, { passive: true })
     window.addEventListener('pointerdown', press, { passive: true })
     window.addEventListener('pointerup', lift, { passive: true })
+    // Some browsers only count the finger lifting, or a key, as leave to play.
+    window.addEventListener('pointerup', sound.unlock, { passive: true })
+    window.addEventListener('keydown', sound.unlock)
     window.addEventListener('pointercancel', drop, { passive: true })
     window.addEventListener('scroll', scroll, { passive: true })
     document.documentElement.addEventListener('pointerleave', drop)
@@ -132,6 +142,8 @@ export function Hero() {
       window.removeEventListener('pointermove', track)
       window.removeEventListener('pointerdown', press)
       window.removeEventListener('pointerup', lift)
+      window.removeEventListener('pointerup', sound.unlock)
+      window.removeEventListener('keydown', sound.unlock)
       window.removeEventListener('pointercancel', drop)
       window.removeEventListener('scroll', scroll)
       document.documentElement.removeEventListener('pointerleave', drop)
@@ -152,7 +164,20 @@ export function Hero() {
 
       <div className={styles.foot}>
         <h1 className={styles.tagline}>{site.tagline}</h1>
-        <p className={styles.cue}>Scroll</p>
+        <div className={styles.aside}>
+          {live ? (
+            <button
+              type="button"
+              className={styles.sound}
+              data-scene-ignore
+              aria-pressed={!muted}
+              onClick={() => sound.setMuted(!muted)}
+            >
+              {muted ? 'Sound off' : 'Sound on'}
+            </button>
+          ) : null}
+          <p className={styles.cue}>Scroll</p>
+        </div>
       </div>
 
       {live && tuning ? <Tuner /> : null}

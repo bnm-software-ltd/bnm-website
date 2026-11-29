@@ -7,6 +7,7 @@ import {
   CylinderCollider,
   Physics,
   RigidBody,
+  type CollisionEnterPayload,
   type RapierRigidBody,
 } from '@react-three/rapier'
 import { Suspense, useEffect, useMemo, useRef, type RefObject } from 'react'
@@ -55,6 +56,7 @@ import {
   type PieceFinish,
 } from './geometry'
 import { defaults, moods, settings, useSettings } from './settings'
+import { notes, sound } from './sound'
 
 export type Pointer = {
   /** Position across the hero, -1 to 1, y upwards. */
@@ -99,6 +101,11 @@ const BURST_REACH = 8.5
 const KNOCK = 1.5
 const KNOCK_SPRING = 38
 const KNOCK_DRAG = 5
+
+/** A strike slower than this, in scene units a second, makes no sound. */
+const CLINK_FROM = 1
+/** One this fast or faster is as loud as a clink gets. */
+const CLINK_FULL = 10
 
 /** The most pieces a narrow screen is given, however many are asked for. */
 const PIECES_NARROW = 40
@@ -809,6 +816,31 @@ function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: Re
     }
   })
 
+  /**
+   * Two things have just touched. If they met hard enough, ring the piece.
+   * Physics reports a meeting of two pieces to each of them, so only the
+   * one it lists first speaks. The pointer and the orbs are silent.
+   */
+  const strike = (payload: CollisionEnterPayload, index: number) => {
+    const piece = payload.target.rigidBody
+    const other = payload.other.rigidBody
+    if (!piece || !other) return
+    if (other.isKinematic() || (other.userData as { silent?: boolean } | undefined)?.silent) return
+    if (other.isDynamic() && other.handle < piece.handle) return
+
+    const mine = piece.linvel()
+    const theirs = other.linvel()
+    const speed = Math.hypot(mine.x - theirs.x, mine.y - theirs.y, mine.z - theirs.z)
+    if (speed < CLINK_FROM) return
+
+    const strength = Math.min(1, (speed - CLINK_FROM) / (CLINK_FULL - CLINK_FROM))
+    const spec = pieceSpecs[index]!
+    // Each piece keeps its own note, the bigger ones a little lower. The mark rings lower still.
+    const note = notes[index % notes.length]! * (1.3 - spec.scale * 0.35)
+    const { x } = piece.translation()
+    sound.clink(strength, other.isFixed() ? note * 0.62 : note, x / 8)
+  }
+
   return specs.map((spec, index) => {
     const shape = tune.shape === 'mixed' ? spec.shape : tune.shape
     const finish =
@@ -835,6 +867,7 @@ function Pieces({ pointer, release }: { pointer: RefObject<Pointer>; release: Re
         friction={0.2}
         restitution={0.3}
         canSleep={false}
+        onCollisionEnter={(payload) => strike(payload, index)}
       >
         <mesh
           geometry={geometry}
@@ -1093,6 +1126,7 @@ function Orbs({ pointer }: { pointer: RefObject<Pointer> }) {
         friction={0}
         restitution={0.4}
         canSleep={false}
+        userData={{ silent: true }}
       >
         <BallCollider args={[spec.size + ORB_MARGIN]} />
         <mesh

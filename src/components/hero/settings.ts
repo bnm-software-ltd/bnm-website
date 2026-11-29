@@ -50,6 +50,13 @@ export type Settings = {
   haze: boolean
   /** How bright the far lights behind the pile are. */
   backdrop: number
+
+  /** How loud everything is, 0 to 1. */
+  volume: number
+  /** The clink when two pieces strike, against the rest. */
+  clinkLevel: number
+  /** The low pulse on a click, against the rest. */
+  pulseLevel: number
 }
 
 /**
@@ -85,6 +92,10 @@ export const defaults: Settings = {
   reflections: 0.54,
   haze: true,
   backdrop: 1.55,
+
+  volume: 0.7,
+  clinkLevel: 1,
+  pulseLevel: 1,
 }
 
 const STORAGE_KEY = 'scene-settings-2'

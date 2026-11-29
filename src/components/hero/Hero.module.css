@@ -58,6 +58,32 @@
   line-height: 1.2;
 }
 
+.aside {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: var(--space-m);
+  white-space: nowrap;
+}
+
+/* The one thing in the foot that can be pressed. */
+.sound {
+  padding: 0 0 0.15em;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  background: none;
+  color: var(--dim-blend);
+  font: inherit;
+  font-size: var(--step--1);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.sound:hover,
+.sound[aria-pressed='true'] {
+  color: var(--fore-blend);
+}
+
 .cue {
   position: relative;
   padding-right: 3.25rem;

@@ -58,6 +58,13 @@ large download. They load after the page has painted, and the flat logo stands i
 arrive. Anyone who has asked their system for reduced motion, or whose browser has no WebGL, keeps
 the flat logo.
 
+## Sound
+
+The scene makes two sounds: a clink when pieces strike each other, and a low pulse on a click.
+Both are built in the browser by `src/components/hero/sound.ts`. There are no audio files.
+Browsers only allow sound after a click, tap or key press, so the page is silent until then. The
+"Sound on" button at the foot of the hero turns it off, and the choice is remembered.
+
 ## Deploying
 
 The site deploys to Cloudflare Workers as static files. `wrangler.jsonc` points Cloudflare at

@@ -118,7 +118,7 @@ export function Tuner() {
   }
 
   return (
-    <aside className={styles.tuner} data-tuner aria-label="Scene settings">
+    <aside className={styles.tuner} data-scene-ignore aria-label="Scene settings">
       <button type="button" className={styles.toggle} onClick={() => setOpen(!open)}>
         {open ? 'Hide settings' : 'Settings'}
       </button>
@@ -280,6 +280,34 @@ export function Tuner() {
                 onChange={(event) => set({ haze: event.target.checked })}
               />
             </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>Sound</legend>
+            <Slide
+              label="Volume"
+              value={tune.volume}
+              min={0}
+              max={1}
+              step={0.05}
+              onChange={(volume) => set({ volume })}
+            />
+            <Slide
+              label="Clinks"
+              value={tune.clinkLevel}
+              min={0}
+              max={2}
+              step={0.05}
+              onChange={(clinkLevel) => set({ clinkLevel })}
+            />
+            <Slide
+              label="Click pulse"
+              value={tune.pulseLevel}
+              min={0}
+              max={2}
+              step={0.05}
+              onChange={(pulseLevel) => set({ pulseLevel })}
+            />
           </fieldset>
 
           <div className={styles.actions}>

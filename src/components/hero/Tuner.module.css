@@ -4,11 +4,14 @@
   right: var(--gutter);
   z-index: 4;
   display: grid;
+  /* The list of controls takes what height is left and scrolls inside it. */
+  grid-template-rows: auto minmax(0, 1fr);
   justify-items: end;
   gap: 0.5rem;
   width: 19rem;
   max-width: calc(100% - var(--gutter) * 2);
-  max-height: calc(100% - var(--gutter) * 2 - 6.5rem);
+  /* Stops short of the foot of the hero, so the sound button stays in reach. */
+  max-height: calc(100% - var(--gutter) * 2 - 7.5rem);
   color: var(--fore);
   font-size: 0.8125rem;
   line-height: 1.3;
