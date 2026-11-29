@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { Mark } from '@/components/Mark'
+import { useLive } from '@/lib/live'
 import { site } from '@/lib/site'
 
 import styles from './Hero.module.css'
@@ -13,46 +14,6 @@ import { Tuner } from './Tuner'
 
 // The 3D scene is a large download, so it arrives after the page has painted.
 const Scene = dynamic(() => import('./Scene'), { ssr: false })
-
-const reducedMotion = '(prefers-reduced-motion: reduce)'
-
-let webgl: boolean | undefined
-
-function hasWebGL() {
-  if (webgl === undefined) {
-    try {
-      const canvas = document.createElement('canvas')
-      const context = canvas.getContext('webgl2') ?? canvas.getContext('webgl')
-      webgl = Boolean(context)
-      // Hand the test context straight back; browsers only allow a few.
-      context?.getExtension('WEBGL_lose_context')?.loseContext()
-    } catch {
-      webgl = false
-    }
-  }
-  return webgl
-}
-
-function useMediaQuery(query: string) {
-  return useSyncExternalStore(
-    (notify) => {
-      const list = window.matchMedia(query)
-      list.addEventListener('change', notify)
-      return () => list.removeEventListener('change', notify)
-    },
-    () => window.matchMedia(query).matches,
-    () => false,
-  )
-}
-
-/** True in the browser once it is known the scene can run. */
-function useCanRender() {
-  return useSyncExternalStore(
-    () => () => {},
-    hasWebGL,
-    () => false,
-  )
-}
 
 /**
  * Whether to show the settings panel: while developing, or when the
@@ -80,8 +41,7 @@ export function Hero() {
   const [ready, setReady] = useState(false)
   const [inView, setInView] = useState(true)
 
-  const still = useMediaQuery(reducedMotion)
-  const live = useCanRender() && !still
+  const live = useLive()
   const tuning = useTuning()
   const muted = useMuted()
 
