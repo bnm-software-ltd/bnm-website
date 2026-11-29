@@ -205,6 +205,8 @@ const float TO_LATTICE = ${num(TO_LATTICE)};
 const float TO_HALL = ${num(TO_HALL)};
 const float BLEND = ${num(BLEND)};
 const float END = ${num(END)};
+// How far past the last plane the front of the far mark is.
+const float NECK = ${num(MARK_DEPTH - hole.inset)};
 const float FAR = ${num(FAR)};
 const float TAU = 6.28318530718;
 const vec3 FORE = ${vec3(fore)};
@@ -474,13 +476,15 @@ vec3 tunnel(vec3 from, vec3 towards) {
   return colour * (1.0 + uSurge * 0.9);
 }
 
-/*
- * Bright colours are rolled off instead of clipped. The darkest the tunnel
- * gets is the colour of the page, which is also what it fades out to.
- */
-vec3 finish(vec3 colour) {
+/* Bright colours are rolled off instead of clipped, and the darkest anything gets is the colour of the page. */
+vec3 rolled(vec3 colour) {
   colour = 1.0 - exp(-max(colour, 0.0) * 1.6);
-  return mix(uGround, uGround + (1.0 - uGround) * colour, uFade);
+  return uGround + (1.0 - uGround) * colour;
+}
+
+/* The tunnel also fades out to the page. */
+vec3 finish(vec3 colour) {
+  return mix(uGround, rolled(colour), uFade);
 }
 `
 
@@ -547,11 +551,17 @@ varying vec3 vLook;
 void main() {
   vec3 from = (uToTunnel * vec4(vWorld, 1.0)).xyz;
 
-  // From outside, a piece is only ever seen through the opening.
+  // From outside, a piece still in the tunnel is only seen through the
+  // opening, and one on its way through the opening is cut to the shape
+  // of it, as the mark round it would hide the rest.
   if (uOutside > 0.5) {
-    vec3 eye = (uToTunnel * vec4(cameraPosition, 1.0)).xyz;
-    vec3 sight = from - eye;
-    if (!inHole((eye + sight * ((END - eye.z) / sight.z)).xy)) discard;
+    if (from.z < END) {
+      vec3 eye = (uToTunnel * vec4(cameraPosition, 1.0)).xyz;
+      vec3 sight = from - eye;
+      if (!inHole((eye + sight * ((END - eye.z) / sight.z)).xy)) discard;
+    } else if (from.z < END + NECK && !inHole(from.xy)) {
+      discard;
+    }
   }
 
   vec3 view = normalize(vWorld - cameraPosition);
@@ -568,10 +578,34 @@ void main() {
   vec3 colour = mix(mirrored, faced, vLook.y * 0.6) * vLook.x * mix(0.07, 0.95, edgeOn);
   colour += faced * vLook.z * 0.55;
 
-  // Far ones sink into the same dark as the wall, so they arrive out of it.
+  // Far ones sink into the same dark as the wall.
   colour *= sunk(length(vWorld - cameraPosition), from.z);
+  vec3 shown = finish(colour);
 
-  gl_FragColor = vec4(finish(colour), 1.0);
+  // Out in the open it is black lacquer in a dark room. What shows on it
+  // is what it mirrors: the hall's light on whatever faces back at the
+  // opening, for as long as that light lasts, one soft white lamp over
+  // the camera's shoulder, and a sheen along any face seen edge on.
+  float open = smoothstep(END + 0.1, END + 1.6, from.z);
+  if (open > 0.0) {
+    vec3 facing = normalize(mat3(uToTunnel) * normal);
+    vec3 glancing = normalize(mat3(uToTunnel) * reflect(view, normal));
+    vec3 toOpening = normalize(vec3(0.0, 0.0, END + 0.4) - from);
+    // The tunnel's own up is the scene's down, and the camera is further along it.
+    vec3 toLamp = normalize(vec3(-0.35, -0.55, 0.75));
+
+    float glow = 0.3 * max(dot(facing, toOpening), 0.0) + pow(max(dot(glancing, toOpening), 0.0), 5.0);
+    float lamp = smoothstep(0.72, 0.97, dot(glancing, toLamp));
+
+    vec3 outdoors = spectrum(${num(HALL_LIGHT)}) * glow * 0.9 * uFade;
+    outdoors += FORE * (lamp * 0.55 + edgeOn * 0.2);
+    outdoors *= vLook.x;
+    // A pale piece is also simply lit by the lamp.
+    outdoors += FORE * vLook.z * (0.05 + 0.5 * max(dot(facing, toLamp), 0.0));
+    shown = mix(shown, rolled(outdoors), open);
+  }
+
+  gl_FragColor = vec4(shown, 1.0);
   #include <colorspace_fragment>
 }
 `

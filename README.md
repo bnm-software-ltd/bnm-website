@@ -66,9 +66,11 @@ stretches, each running into the next: marbled colour, a fast lattice of lines o
 calm hall with tall windows. In the hall the camera turns to look back the way it came, and it
 leaves by backing out through the opening in the logo's bowl, which is left standing as the logo.
 
-The hero's own pieces float through it, in whatever shape and finish the hero is set to. A few
-stay together just ahead of the camera all the way, and the rest drift by. They move away from
-the pointer and scatter on a click.
+The hero's own pieces float through it, in whatever shape and finish the hero is set to. They
+travel with the camera, a few together in the middle and the rest round them, and none of them is
+ever made to appear or vanish: they fly in past the camera as it enters, go back past it when it
+turns in the hall, and come out through the opening after it and on off the screen. They move away
+from the pointer and scatter on a click.
 
 The section in `src/components/passage/` is about twelve screens tall and holds its scene in
 view for all of that, so the scroll is what moves the camera. `SCREENS` in `journey.ts` sets the

@@ -159,17 +159,27 @@ function travelAt(progress: number, pull: number) {
 
 // ---------------------------------------------------------------------------
 // The pieces. They are the hero's own, in whatever shape and finish it is
-// set to, a good deal smaller. A handful stay together just ahead of the
-// camera for the whole flight, as the thing being followed. The rest are
-// spread up and down the tunnel round the camera and drift slowly by.
+// set to, a good deal smaller. They travel with the camera the whole way,
+// each in its own place ahead of it: a handful together in the middle, as
+// the thing being followed, and the rest spread round and beyond them.
+//
+// None of them is ever made to appear or vanish. They fly in past the
+// camera from behind it as it enters, they fly back past it when it turns
+// round in the hall, and once it is out they come out through the opening
+// after it and on past it off the screen.
 
 /** The pieces' size against their size in the hero. */
 const PIECE_SIZE = 0.4
 const LEADERS = 6
 const OTHERS = 46
 const OTHERS_NARROW = 22
-/** The stretch of tunnel the others are spread along, half of it either side of the camera. */
-const SPREAD = 60
+/** How far ahead of the camera the leading group keeps, and how far behind it they end up once it has turned. */
+const LEAD = 7.5
+const TRAIL = 7.75
+/** Where the leaders come in the order the pieces take turns in: about a quarter of the way through. */
+const LEAD_ORDER = 0.25
+/** How far the camera travels while a piece flies in to its place. */
+const ARRIVE_OVER = 14
 /** How near the camera a piece may come before it is eased aside. */
 const CLEAR = 1.15
 /** How near the pointer's line of sight a piece has to be to shy from it. */
@@ -191,14 +201,18 @@ type Floater = {
   id: number
   leader: boolean
   scale: number
-  /** A leader: where round the group it sits. One of the others: where across the tunnel. */
+  /** Where round the middle line it sits and how far out. A leader's are round the group's own middle. */
   angle: number
   out: number
-  /** How far along from the group's middle, or from the camera. */
+  /** How far ahead of the camera its place is. */
   ahead: number
-  /** How much of the camera's travel it is left behind by, and how fast it drifts back on its own. */
-  lag: number
-  drift: number
+  /** How far down the tunnel the camera is when it sets off to fly in. */
+  arrives: number
+  /** Its turn, 0 first and 1 last, to go by in the hall and to leave at the end. The nearest go first. */
+  order: number
+  /** Which way round the camera it goes once it is out, and how wide of it. */
+  leaves: number
+  wide: number
   phase: number
   spin: [number, number, number]
 }
@@ -212,33 +226,44 @@ type FloaterSet = {
 function dealFloaters(shape: Settings['shape'], finish: Settings['finish'], narrow: boolean) {
   const random = seeded(53)
   const turn = Math.PI * 2
-  const count = LEADERS + (narrow ? OTHERS_NARROW : OTHERS)
-  const byShape = new Map<PieceShape, { items: Floater[]; looks: number[] }>()
+  const others = narrow ? OTHERS_NARROW : OTHERS
+  const count = LEADERS + others
 
-  for (let id = 0; id < count; id += 1) {
+  const floaters = Array.from({ length: count }, (_, id): Floater => {
     const spec = pieceSpecs[id % pieceSpecs.length]!
     const leader = id < LEADERS
-    const ownShape = shape === 'mixed' ? spec.shape : shape
-    const ownFinish =
-      finish === 'mixed'
-        ? spec.finish
-        : finish === 'lacquer'
-          ? lacquers[id % lacquers.length]!
-          : finish
-
-    const floater: Floater = {
+    return {
       id,
       leader,
       scale: spec.scale * PIECE_SIZE * (leader ? 1.2 : 1),
       angle: leader ? ((id + random() * 0.4) / LEADERS) * turn : random() * turn,
       // Leaders ring the group's middle. The others keep mostly to the outside of the tunnel.
       out: leader ? 0.7 + random() * 0.5 : 0.3 + 0.52 * Math.sqrt(random()),
-      ahead: leader ? (random() - 0.5) * 2.6 : random() * SPREAD,
-      lag: 0.1 + random() * 0.2,
-      drift: 0.15 + random() * 0.35,
+      ahead: leader ? LEAD + (random() - 0.5) * 2.6 : 3 + 14 * random() ** 0.9,
+      // The leaders are in first, one after another, and the others follow them.
+      arrives: leader ? 0.5 + id * 0.9 : 3 + ((id - LEADERS) / others) * 17,
+      order: LEAD_ORDER,
+      leaves: random() * turn,
+      wide: 2.2 + random() * 1.6,
       phase: random() * turn,
       spin: [(random() - 0.5) * 0.7, (random() - 0.5) * 0.7, (random() - 0.5) * 0.4],
     }
+  })
+
+  // The others take their turns in order of how near the camera they keep.
+  const ranked = floaters.filter((floater) => !floater.leader).sort((a, b) => a.ahead - b.ahead)
+  for (const [rank, floater] of ranked.entries()) floater.order = rank / Math.max(1, others - 1)
+
+  const byShape = new Map<PieceShape, { items: Floater[]; looks: number[] }>()
+  for (const floater of floaters) {
+    const spec = pieceSpecs[floater.id % pieceSpecs.length]!
+    const ownShape = shape === 'mixed' ? spec.shape : shape
+    const ownFinish =
+      finish === 'mixed'
+        ? spec.finish
+        : finish === 'lacquer'
+          ? lacquers[floater.id % lacquers.length]!
+          : finish
 
     const set = byShape.get(ownShape) ?? { items: [], looks: [] }
     set.items.push(floater)
@@ -253,6 +278,9 @@ function dealFloaters(shape: Settings['shape'], finish: Settings['finish'], narr
     return { shape: ownShape, geometry, items: set.items }
   })
 }
+
+/** How far a piece has got in going by the camera in the hall, 0 to 1. The nearest start first. */
+const passed = (turning: number, order: number) => smooth(turning * 1.35 - order * 0.35)
 
 export default function PassageScene({ journey, paused, onReady }: Props) {
   return (
@@ -410,11 +438,12 @@ function Flight({ journey }: { journey: RefObject<Journey> }) {
     const turning = smooth((along - TURN_FROM) / TURN_OVER)
 
     // The group being followed: ahead of the camera for most of the way.
-    // In the hall it swings out to one side and is let go by, and it
-    // stops short of the far end when the camera goes on out.
-    const groupAt = MathUtils.clamp(along + MathUtils.lerp(9, -8, turning), 6, END - 10)
+    // In the hall it swings out to one side and is let go by, to end up
+    // as far behind as it was ahead.
+    const leadPassed = passed(turning, LEAD_ORDER)
+    const groupAt = along + MathUtils.lerp(LEAD, -TRAIL, leadPassed)
     centreAt(groupAt, middle)
-    group.set(middle.x + Math.sin(Math.PI * turning) * 2, middle.y, groupAt)
+    group.set(middle.x + Math.sin(Math.PI * leadPassed) * 2, middle.y, groupAt)
 
     let fov = FOV
 
@@ -478,8 +507,9 @@ function Flight({ journey }: { journey: RefObject<Journey> }) {
     uniforms.uDepth.value = depth
     uniforms.uSurge.value = s.surge * (1 - 0.6 * calm)
     uniforms.uOutside.value = outside ? 1 : 0
-    // Once the camera is well back, the light in the opening goes out and the mark is only the mark.
-    const fade = outside ? 1 - smooth((out - 0.5) / 0.45) : 1
+    // Once the camera is well back and the pieces have all come out, the light
+    // in the opening goes out and the mark is only the mark.
+    const fade = outside ? 1 - smooth((out - 0.74) / 0.22) : 1
     uniforms.uFade.value = fade
 
     if (body.current) body.current.visible = !entered
@@ -543,43 +573,61 @@ function Flight({ journey }: { journey: RefObject<Journey> }) {
 
       for (const [slot, piece] of set.items.entries()) {
         const at = piece.id * 9
+
+        // Its place: so far ahead of the camera, or behind it once it has gone by in the hall.
+        const gone = passed(turning, piece.order)
+        const round = piece.leader ? piece.angle + s.clock * 0.13 : piece.angle
+        let z = along + MathUtils.lerp(piece.ahead, -(2.5 + piece.ahead * 0.75), gone)
+        centreAt(z, middle)
         let x: number
         let y: number
-        let z: number
-        let grown: number
 
         if (piece.leader) {
-          const round = piece.angle + s.clock * 0.13
           const breadth = piece.out * (1 + 0.12 * Math.sin(s.clock * 0.4 + piece.phase))
-          x = group.x + Math.cos(round) * breadth
-          y = group.y + Math.sin(round) * breadth * 0.8
-          z = group.z + piece.ahead
-          grown = 1
+          x = middle.x + Math.sin(Math.PI * gone) * 2 + Math.cos(round) * breadth
+          y = middle.y + Math.sin(round) * breadth * 0.8
         } else {
-          // Carried along with the camera, falling slowly back past it, and round to the far end again.
-          const from =
-            MathUtils.euclideanModulo(
-              piece.ahead - travelled * piece.lag - s.clock * piece.drift + SPREAD / 2,
-              SPREAD,
-            ) -
-            SPREAD / 2
-          z = along + from
           const width = widthAt(z)
-          centreAt(z, middle)
           x =
             middle.x +
-            Math.cos(piece.angle) * piece.out * width +
+            Math.cos(round) * piece.out * width +
             Math.sin(s.clock * 0.21 + piece.phase) * 0.3
           y =
             middle.y +
-            Math.sin(piece.angle) * piece.out * width * 0.8 +
+            Math.sin(round) * piece.out * width * 0.8 +
             Math.cos(s.clock * 0.17 + piece.phase * 1.7) * 0.25
-          // Nothing at the two ends of the spread, where a piece goes round again.
-          grown = 1 - smooth((Math.abs(from) - (SPREAD / 2 - 8)) / 6)
         }
 
-        // None near the mouth or the far end, so nothing appears from nowhere or is cut by the way out.
-        grown *= smooth((z - 5) / 12) * (1 - smooth((z - (END - 8)) / 5))
+        // On the way in it starts behind the camera and out to one side,
+        // and flies forward past it to that place, quickly and then settling.
+        const arriving = MathUtils.clamp((travelled - piece.arrives) / ARRIVE_OVER, 0, 1)
+        if (arriving < 1) {
+          const settled = 1 - (1 - arriving) ** 3
+          x = MathUtils.lerp(eye.x + Math.cos(round) * 1.7, x, settled)
+          y = MathUtils.lerp(eye.y + Math.sin(round) * 1.36, y, settled)
+          z = MathUtils.lerp(eye.z - 3.5, z, settled)
+        }
+
+        // On the way out it gathers speed towards the opening, comes
+        // through the middle of it, and flies on past the camera and off
+        // the screen, to end up behind it.
+        const leaving = outside ? MathUtils.clamp((out - 0.1 - 0.32 * piece.order) / 0.3, 0, 1) : 0
+        if (leaving > 0) {
+          const throughX = Math.cos(piece.leaves) * 0.07
+          const throughY = Math.sin(piece.leaves) * 0.05
+          const throughZ = END + 0.5
+          if (leaving < 0.42) {
+            const towards = (leaving / 0.42) ** 2
+            x = MathUtils.lerp(x, throughX, towards)
+            y = MathUtils.lerp(y, throughY, towards)
+            z = MathUtils.lerp(z, throughZ, towards)
+          } else {
+            const beyond = (leaving - 0.42) / 0.58
+            x = MathUtils.lerp(throughX, eye.x + Math.cos(piece.leaves) * piece.wide, beyond)
+            y = MathUtils.lerp(throughY, eye.y + Math.sin(piece.leaves) * piece.wide * 0.75, beyond)
+            z = MathUtils.lerp(throughZ, eye.z + 4, beyond)
+          }
+        }
 
         // How far it is from the pointer's line of sight, and which way is away from it.
         apart.set(x - eye.x, y - eye.y, z - eye.z)
@@ -655,7 +703,7 @@ function Flight({ journey }: { journey: RefObject<Journey> }) {
 
         dummy.position.set(x, y, z)
         dummy.rotation.set(piece.phase + turnX, piece.phase * 1.7 + turnY, turnZ)
-        dummy.scale.setScalar(piece.scale * grown)
+        dummy.scale.setScalar(piece.scale)
         dummy.updateMatrix()
         mesh.setMatrixAt(slot, dummy.matrix)
       }
