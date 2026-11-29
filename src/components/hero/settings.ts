@@ -61,6 +61,8 @@ export type Settings = {
   clinkPitch: number
   /** How harsh the pulse is, 0 to 1. */
   pulseGrit: number
+  /** The music on the way through the mark, against the rest. */
+  musicLevel: number
 }
 
 /**
@@ -103,6 +105,7 @@ export const defaults: Settings = {
   pulseLevel: 0,
   clinkPitch: 0.75,
   pulseGrit: 0,
+  musicLevel: 0.6,
 }
 
 const STORAGE_KEY = 'scene-settings-2'

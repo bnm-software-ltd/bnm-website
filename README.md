@@ -58,12 +58,32 @@ large download. They load after the page has painted, and the flat logo stands i
 arrive. Anyone who has asked their system for reduced motion, or whose browser has no WebGL, keeps
 the flat logo.
 
+## The tunnel
+
+Between the opening statement and the work, the logo comes back, turns once as the page scrolls,
+tips its top towards the camera, and the camera goes in through it and down a tunnel of moving
+colour. The section in `src/components/passage/` is several screens tall and holds its scene in
+view for all of that, so the scroll is what moves the camera.
+
+The tunnel is not a model. `tunnel.ts` holds a shader that works out, for every pixel, where its
+line of sight meets the wall of a long bending tube and what colour the wall is there. Its colours
+are the colours of the hero's lights. The shards flying through it are black lacquer, like the
+hero's pieces, and mirror the wall.
+
+Anyone who has asked for reduced motion, or has no WebGL, does not get the section. Their page
+goes straight from the statement to the work.
+
 ## Sound
 
-The scene makes two sounds: a clink when pieces strike each other, and a low pulse on a click.
-Both are built in the browser by `src/components/hero/sound.ts`. There are no audio files.
+The hero makes two sounds: a clink when pieces strike each other, and a low pulse on a click. The
+tunnel has music: four chords going round, which get brighter and busier the further in the camera
+is, with a rush of air that follows how fast the page is scrolled. `src/components/hero/sound.ts`
+builds the first two and `src/components/passage/score.ts` the music. All of it is made in the
+browser as it plays, and there are no audio files.
+
 Browsers only allow sound after a click, tap or key press, so the page is silent until then. The
-"Sound on" button at the foot of the hero turns it off, and the choice is remembered.
+"Sound on" button at the foot of the hero, and again in the corner of the tunnel, turns it off,
+and the choice is remembered.
 
 ## Deploying
 

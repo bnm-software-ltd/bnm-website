@@ -52,7 +52,7 @@ function whiteNoise(context: BaseAudioContext, seconds: number) {
 }
 
 /** The sound of a small, soft room: noise that dies away, a little darker as it goes. */
-function roomResponse(context: BaseAudioContext, seconds: number) {
+export function roomResponse(context: BaseAudioContext, seconds: number) {
   const length = Math.floor(context.sampleRate * seconds)
   const buffer = context.createBuffer(2, length, context.sampleRate)
 
@@ -419,6 +419,10 @@ function applyLevel() {
 
 settings.subscribe(applyLevel)
 
+function announce() {
+  for (const listener of listeners) listener()
+}
+
 function playWaitingPulse() {
   const waiting = pulseWaiting
   pulseWaiting = undefined
@@ -440,6 +444,9 @@ export const sound = {
         // No audio on this device. The scene carries on in silence.
         return
       }
+      // Anything showing whether the sound is on needs to know when it starts or is put to sleep.
+      live.context.addEventListener('statechange', announce)
+      announce()
     }
 
     const context = live.context as AudioContext
@@ -465,6 +472,9 @@ export const sound = {
     else playPulse(rig, pan, settings.get().pulseLevel, settings.get().pulseGrit)
   },
 
+  /** What to build a sound on, or nothing if sound is off or has not been allowed yet. */
+  rig: running,
+
   isMuted: () => muted,
 
   setMuted(next: boolean) {
@@ -475,7 +485,7 @@ export const sound = {
       // Storage is unavailable. The choice lasts until the page reloads.
     }
     applyLevel()
-    for (const listener of listeners) listener()
+    announce()
   },
 
   subscribe(listener: () => void) {
@@ -489,4 +499,17 @@ export const sound = {
 /** Whether the visitor has turned the sound off. */
 export function useMuted() {
   return useSyncExternalStore(sound.subscribe, sound.isMuted, () => false)
+}
+
+/**
+ * Where the sound stands: turned off by the visitor, on, or wanted but
+ * still waiting for the click, tap or key press a browser asks for first.
+ */
+export type SoundState = 'off' | 'waiting' | 'on'
+
+const soundState = (): SoundState =>
+  muted ? 'off' : live && live.context.state === 'running' ? 'on' : 'waiting'
+
+export function useSoundState() {
+  return useSyncExternalStore(sound.subscribe, soundState, (): SoundState => 'waiting')
 }

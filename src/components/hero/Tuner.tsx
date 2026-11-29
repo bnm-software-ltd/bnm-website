@@ -324,6 +324,15 @@ export function Tuner() {
               step={0.05}
               onChange={(pulseGrit) => set({ pulseGrit })}
             />
+            <Slide
+              label="Tunnel music"
+              value={tune.musicLevel}
+              min={0}
+              max={1.5}
+              step={0.05}
+              note="Plays further down the page, on the way through the logo."
+              onChange={(musicLevel) => set({ musicLevel })}
+            />
           </fieldset>
 
           <div className={styles.actions}>

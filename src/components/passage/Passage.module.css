@@ -1,0 +1,55 @@
+/*
+ * The section is much taller than the screen, and the stage inside it
+ * stays put while the page scrolls through. How far through is what
+ * drives the scene.
+ */
+.passage {
+  --arrive: 0;
+  --leave: 1;
+
+  position: relative;
+  height: 620vh;
+  height: 620lvh;
+}
+
+.stage {
+  position: sticky;
+  top: 0;
+  /* The tallest the screen gets, so a phone's address bar sliding away never leaves a gap. */
+  height: 100vh;
+  height: 100lvh;
+  overflow: clip;
+  /* Vertical swipes still scroll the page. */
+  touch-action: pan-y;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.scene[data-ready='true'] {
+  opacity: var(--arrive);
+}
+
+.sound {
+  position: absolute;
+  bottom: var(--gutter);
+  left: var(--gutter);
+  padding: 0 0 0.15em;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  background: none;
+  color: var(--dim-blend);
+  font: inherit;
+  font-size: var(--step--1);
+  mix-blend-mode: difference;
+  opacity: calc(var(--arrive) * var(--leave));
+  cursor: pointer;
+}
+
+.sound:hover,
+.sound[aria-pressed='true'] {
+  color: var(--fore-blend);
+}

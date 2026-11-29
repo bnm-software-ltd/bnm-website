@@ -1,4 +1,5 @@
 import { Hero } from '@/components/hero/Hero'
+import { Passage } from '@/components/passage/Passage'
 import { SiteFooter } from '@/components/SiteFooter'
 import { SiteHeader } from '@/components/SiteHeader'
 import { SmoothScroll } from '@/components/SmoothScroll'
@@ -14,6 +15,7 @@ export default function Home() {
       <main>
         <Hero />
         <Statement text={statement} />
+        <Passage />
         <Work items={work} />
       </main>
       <SiteFooter />
