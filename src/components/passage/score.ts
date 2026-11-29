@@ -14,10 +14,8 @@ import { roomResponse, sound, type Rig } from '@/components/hero/sound'
  * - the pad brightens
  * - a low note arrives under it as the mark tips over
  * - a pattern of plucked notes comes in on the way into the tunnel
- * - drums once well inside: three hand drums and a shaker, struck and
- *   left to ring in a big dark hall. They are at their busiest in the
- *   fast stretch. In the calm one only the low drum is left, slower and
- *   further off, and the plucked pattern thins out too
+ * - a slow, soft beat once well inside, which stops again for the calm
+ *   stretch, where the pattern thins out too
  * - a rush of air that follows how fast the page is being scrolled
  */
 
@@ -61,98 +59,17 @@ const smoothstep = (edge0: number, edge1: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 
-/** Where the page has got to, as the music hears it. Each runs from 0 to 1. */
-export type Stage = {
-  /** How much of the music should be heard at all. */
-  presence: number
-  /** How far into the flight the camera is. */
-  depth: number
-  /** How fast the page is being scrolled. */
-  rush: number
-  /** How far into the fast stretch it is. */
-  busy: number
-  /** How far into the calm stretch it is. */
-  calm: number
-}
-
-/**
- * A hand drum. Its skin has a lowest note, which starts a little sharp
- * and settles as the stroke dies, and quieter notes above that at the
- * uneven spacing a round skin rings at, which are gone sooner. On top is
- * the slap of the hand: a few hundredths of a second of noise.
- */
-type Drum = {
-  pitch: number
-  /** How far above its pitch the stroke starts, as a multiple. */
-  fall: number
-  /** How long it rings, in seconds. */
-  ring: number
-  /** The notes above: each a multiple of the pitch, how loud, and how much of the ring it lasts. */
-  over: readonly (readonly [number, number, number])[]
-  hand: { band: number; level: number; length: number }
-}
-
-/** Tuned to the two notes all four chords can take: D, D an octave up, and A. */
-const kit = {
-  low: {
-    pitch: 73.42,
-    fall: 1.55,
-    ring: 0.7,
-    over: [
-      [1.59, 0.3, 0.45],
-      [2.3, 0.1, 0.3],
-    ],
-    hand: { band: 260, level: 1.2, length: 0.035 },
-  },
-  mid: {
-    pitch: 146.83,
-    fall: 1.22,
-    ring: 0.36,
-    over: [
-      [1.59, 0.4, 0.55],
-      [2.14, 0.2, 0.4],
-    ],
-    hand: { band: 850, level: 2.6, length: 0.026 },
-  },
-  high: {
-    pitch: 220,
-    fall: 1.14,
-    ring: 0.22,
-    over: [
-      [1.59, 0.45, 0.6],
-      [2.3, 0.28, 0.45],
-      [2.92, 0.14, 0.3],
-    ],
-    hand: { band: 2300, level: 3.5, length: 0.02 },
-  },
-} satisfies Record<string, Drum>
-
-/**
- * What each drum plays through one bar, as how hard each stroke is. The
- * low drum carries it, the middle one answers, and the high one fills in
- * round them off the beat.
- */
-const groove = {
-  low: [1, 0, 0, 0, 0, 0, 0.75, 0, 0, 0, 0.9, 0, 0, 0, 0, 0],
-  mid: [0, 0, 0.7, 0, 0, 0.5, 0, 0, 0.8, 0, 0, 0, 0.65, 0, 0.5, 0],
-  high: [0, 0, 0, 0.6, 0, 0, 0, 0.5, 0, 0.35, 0, 0.6, 0, 0.45, 0, 0.7],
-  shaker: [0.5, 0, 0.3, 0, 0.7, 0, 0.3, 0.2, 0.5, 0, 0.3, 0, 0.7, 0, 0.3, 0.25],
-} as const
-
-/** Every fourth bar ends with the drums running down from the highest to the lowest. */
-const runDown: readonly (readonly [keyof typeof kit, number])[] = [
-  ['high', 0.8],
-  ['high', 0.6],
-  ['mid', 0.85],
-  ['low', 0.9],
-]
-
 export type Score = {
   /**
-   * @param stage where the page has got to
+   * Where things have got to. All three run from 0 to 1.
+   *
+   * @param presence how much of the music should be heard at all
+   * @param depth how far into the flight the camera is
+   * @param rush how fast the page is being scrolled
+   * @param calm how far into the calm stretch it is
    * @param level the music's loudness against the other sounds
    */
-  set(stage: Stage, level: number): void
+  set(presence: number, depth: number, rush: number, calm: number, level: number): void
   /** Writes out every note due before the given time. Called on a timer while the music plays. */
   advance(until: number): void
   stop(): void
@@ -160,7 +77,7 @@ export type Score = {
 
 export function createScore(rig: Rig, startAt = rig.context.currentTime + 0.06): Score {
   const { context } = rig
-  const state = { depth: 0, busy: 0, calm: 0, step: 0, time: startAt }
+  const state = { depth: 0, calm: 0, step: 0, time: startAt }
   const voices: AudioScheduledSourceNode[] = []
 
   // Everything goes through one level, and some of it on into a long, dark hall.
@@ -274,19 +191,6 @@ export function createScore(rig: Rig, startAt = rig.context.currentTime + 0.06):
   airLevel.connect(hall)
   voices.push(air)
 
-  // The drums go out as they are, and a good deal of them into the hall
-  // as well, a moment late, which is what makes the space sound big.
-  const drums = context.createGain()
-  drums.gain.value = 0.8
-  drums.connect(out)
-  const drumsToHall = context.createGain()
-  drumsToHall.gain.value = 4.5
-  const late = context.createDelay(0.1)
-  late.delayTime.value = 0.028
-  drums.connect(drumsToHall)
-  drumsToHall.connect(late)
-  late.connect(hall)
-
   for (const voice of voices) voice.start(startAt)
 
   const pluck = (pitch: number, time: number, level: number) => {
@@ -313,67 +217,38 @@ export function createScore(rig: Rig, startAt = rig.context.currentTime + 0.06):
     }
   }
 
-  /** One stroke on a drum, somewhere across the room. */
-  const strike = (drum: Drum, time: number, level: number, across: number) => {
-    const side = context.createStereoPanner()
-    side.pan.value = across
-    side.connect(drums)
+  // A soft, low thump, more felt than heard.
+  const beat = (time: number, level: number) => {
+    const tone = context.createOscillator()
+    tone.frequency.setValueAtTime(105, time)
+    tone.frequency.exponentialRampToValueAtTime(46, time + 0.11)
     const shape = context.createGain()
-    shape.gain.value = level
-    shape.connect(side)
-
-    for (const [multiple, amount, share] of [[1, 1, 1] as const, ...drum.over]) {
-      const length = drum.ring * share
-      const tone = context.createOscillator()
-      tone.frequency.setValueAtTime(drum.pitch * multiple * drum.fall, time)
-      tone.frequency.exponentialRampToValueAtTime(drum.pitch * multiple, time + 0.06)
-      const part = context.createGain()
-      part.gain.setValueAtTime(0, time)
-      part.gain.linearRampToValueAtTime(amount, time + 0.003)
-      part.gain.exponentialRampToValueAtTime(0.0001, time + length)
-      tone.connect(part)
-      part.connect(shape)
-      tone.start(time)
-      tone.stop(time + length + 0.02)
-      // The lowest note is the last to stop.
-      if (multiple === 1) tone.onended = () => side.disconnect()
-    }
-
-    const hand = context.createBufferSource()
-    hand.buffer = rig.noise
-    const skin = context.createBiquadFilter()
-    skin.type = 'bandpass'
-    skin.frequency.value = drum.hand.band
-    skin.Q.value = 0.9
-    const slap = context.createGain()
-    slap.gain.setValueAtTime(drum.hand.level, time)
-    slap.gain.exponentialRampToValueAtTime(0.0001, time + drum.hand.length)
-    hand.connect(skin)
-    skin.connect(slap)
-    slap.connect(shape)
-    hand.start(time, Math.random() * 0.9, drum.hand.length + 0.02)
+    shape.gain.setValueAtTime(0, time)
+    shape.gain.linearRampToValueAtTime(level, time + 0.006)
+    shape.gain.exponentialRampToValueAtTime(0.0001, time + 0.3)
+    tone.connect(shape)
+    shape.connect(out)
+    tone.start(time)
+    tone.stop(time + 0.32)
+    tone.onended = () => shape.disconnect()
   }
 
-  /** A shake of seeds: noise that swells for a moment before it dies, where a stroke is there at once. */
-  const shake = (time: number, level: number) => {
+  // A tick between the thumps: a few thousandths of a second of noise, right at the top.
+  const tick = (time: number, level: number) => {
     const source = context.createBufferSource()
     source.buffer = rig.noise
     const high = context.createBiquadFilter()
     high.type = 'bandpass'
-    high.frequency.value = 6200
-    high.Q.value = 0.7
+    high.frequency.value = 7200
+    high.Q.value = 1.2
     const shape = context.createGain()
-    shape.gain.setValueAtTime(0, time)
-    shape.gain.linearRampToValueAtTime(level, time + 0.012)
-    shape.gain.exponentialRampToValueAtTime(0.0001, time + 0.08)
-    const side = context.createStereoPanner()
-    side.pan.value = 0.3
+    shape.gain.setValueAtTime(level, time)
+    shape.gain.exponentialRampToValueAtTime(0.0001, time + 0.04)
     source.connect(high)
     high.connect(shape)
-    shape.connect(side)
-    side.connect(drums)
-    source.start(time, Math.random() * 0.9, 0.1)
-    source.onended = () => side.disconnect()
+    shape.connect(out)
+    source.start(time, Math.random() * 0.9, 0.05)
+    source.onended = () => shape.disconnect()
   }
 
   const play = (step: number, time: number) => {
@@ -391,7 +266,7 @@ export function createScore(rig: Rig, startAt = rig.context.currentTime + 0.06):
       low.frequency.setTargetAtTime(chord.low, time, 0.18)
     }
 
-    // In the calm stretch the pattern thins out.
+    // In the calm stretch the pattern thins out and the beat stops.
     const plucking = smoothstep(0.22, 0.75, state.depth) * (1 - 0.5 * state.calm)
     const note = pattern[at]!
     if (note >= 0 && plucking > 0.02 && (state.calm < 0.5 || at % 4 === 0 || at === 7)) {
@@ -403,48 +278,19 @@ export function createScore(rig: Rig, startAt = rig.context.currentTime + 0.06):
       pluck(chord.plucked[at === 0 ? 1 : 3]!, time, 0.06)
     }
 
-    const drumming = smoothstep(0.5, 0.9, state.depth)
-    if (drumming <= 0.02) return
-
-    // Played by hand, so not quite on the grid: every second step comes a
-    // little late, and no two strokes land at the same moment or weight.
-    const when = () => time + (at % 2 === 1 ? STEP * 0.14 : 0) + Math.random() * 0.008
-    const touch = () => (0.86 + Math.random() * 0.28) * drumming
-    /** In the calm stretch only the low drum is left. */
-    const lively = 1 - state.calm
-
-    if (bar % 4 === 3 && at >= 12 && state.calm < 0.5) {
-      const [name, weight] = runDown[at - 12]!
-      strike(kit[name], when(), 0.55 * weight * touch(), (at - 13.5) * 0.25)
-      return
+    const beating = smoothstep(0.55, 0.95, state.depth) * (1 - state.calm)
+    if (beating > 0.02) {
+      if (at % 4 === 0) beat(time, 0.26 * beating)
+      if (at % 4 === 2) tick(time, 0.05 * beating)
     }
-
-    // The low drum drops its middle stroke in the calm stretch, and plays the others softer.
-    const deep = groove.low[at]! * (at === 6 ? lively : 1 - 0.2 * state.calm)
-    if (deep > 0.02) strike(kit.low, when(), 0.6 * deep * touch(), 0)
-
-    const answer = groove.mid[at]! * smoothstep(0.6, 0.95, state.depth) * lively
-    if (answer > 0.02) strike(kit.mid, when(), 0.5 * answer * touch(), -0.3)
-
-    // The high drum is only really let go in the fast stretch.
-    const bright =
-      groove.high[at]! * (0.35 + 0.65 * state.busy) * smoothstep(0.7, 1, state.depth) * lively
-    if (bright > 0.02) strike(kit.high, when(), 0.42 * bright * touch(), 0.35)
-
-    const shaken = groove.shaker[at]! * lively
-    if (shaken > 0.02) shake(when(), 0.5 * shaken * touch())
   }
 
   return {
-    set({ presence, depth, rush, busy, calm }, level) {
+    set(presence, depth, rush, calm, level) {
       const now = context.currentTime
       state.depth = depth
-      state.busy = busy
       state.calm = calm
       out.gain.setTargetAtTime(presence * level, now, 0.45)
-      // In the calm stretch the drum is heard more from the hall than from itself.
-      drums.gain.setTargetAtTime(0.8 - 0.35 * calm, now, 0.5)
-      drumsToHall.gain.setTargetAtTime(4.5 + 3 * calm, now, 0.5)
       dull.frequency.setTargetAtTime(520 + 2600 * depth ** 1.5, now, 0.6)
       lowLevel.gain.setTargetAtTime(0.12 * smoothstep(0.05, 0.5, depth), now, 0.6)
       band.frequency.setTargetAtTime(450 + 2400 * rush, now, 0.15)
@@ -499,17 +345,17 @@ function close() {
 
 export const music = {
   /**
-   * Call a few times a second, and once with a presence of 0 when the
-   * music should stop. Starts it if it should be playing and is not, and
-   * shuts it down once it has been silent a while.
+   * Call a few times a second while the section is in view, and once with
+   * a presence of 0 when it is not. Starts the music if it should be
+   * playing and is not, and shuts it down once it has been silent a while.
    */
-  update(stage: Stage) {
+  update(presence: number, depth: number, rush: number, calm: number) {
     const rig = sound.rig()
     const level = settings.get().musicLevel
 
-    if (!rig || level <= 0 || stage.presence <= 0.002) {
+    if (!rig || level <= 0 || presence <= 0.002) {
       if (playing && closing === undefined) {
-        playing.set({ ...stage, presence: 0, rush: 0 }, level)
+        playing.set(0, depth, 0, calm, level)
         // Kept running in silence for a moment, in case it is wanted again straight away.
         closing = window.setTimeout(close, 2500)
       }
@@ -529,6 +375,6 @@ export const music = {
       playing = score
     }
 
-    playing.set(stage, level)
+    playing.set(presence, depth, rush, calm, level)
   },
 }

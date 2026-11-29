@@ -667,7 +667,6 @@ function Flight({ journey }: { journey: RefObject<Journey> }) {
     flightSound.near = arrived * (outside ? 1 - smooth((out - 0.3) / 0.6) : 1)
     flightSound.depth = entered ? depth * 0.7 + 0.3 : tipped * 0.3
     flightSound.rush = s.rush
-    flightSound.busy = lined
     flightSound.calm = calm
   })
 

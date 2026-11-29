@@ -85,8 +85,8 @@ goes straight from the statement to the work.
 
 There is music across the whole page: four chords going round, quiet everywhere except on the way
 through the logo, where it swells and gets brighter and busier the further in the camera is. It
-has hand drums in the tunnel, ringing in a big hall: at their busiest in the fast stretch, and down
-to one slow, distant drum in the calm one. A rush of air follows how fast the page is scrolled. The hero adds two sounds of its own: a clink when
+has a beat in the first two stretches of the tunnel, which stops for the calm one, and a rush of
+air that follows how fast the page is scrolled. The hero adds two sounds of its own: a clink when
 pieces strike each other, and a low pulse on a click.
 
 `src/components/passage/score.ts` builds the music and `src/components/hero/sound.ts` the other
