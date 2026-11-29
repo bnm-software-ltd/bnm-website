@@ -12,8 +12,9 @@ the installed version are in `node_modules/next/dist/docs/`.
 
 **The business name lives in one file.** Never type the trading name, legal name, short name or
 domain anywhere except `site.config.ts`. Read them from `@/lib/site`, or use `<Brand />` in copy.
-`pnpm check:brand` fails the build otherwise. Internal names (packages, tokens, classes, the
-Cloudflare project) stay neutral for the same reason. The business is going to be renamed.
+`pnpm check:brand` fails the build otherwise. Internal names (packages, tokens, classes) stay
+neutral for the same reason. The business is going to be renamed. The Cloudflare project is named
+after this repo, and `wrangler.jsonc` has to carry the same name.
 
 **Static only.** Nothing that needs a server: no cookies, headers, redirects, rewrites, server
 actions, proxy, or image optimisation with the default loader. Route handlers are `GET` only and
